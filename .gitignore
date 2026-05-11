@@ -1,0 +1,65 @@
+# ============================================================
+# PYTHON CORE
+# ============================================================
+
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# virtual environments
+venv/
+env/
+.venv/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# ============================================================
+# DATA (VERY IMPORTANT FOR YOUR PROJECT)
+# ============================================================
+
+# Raw datasets (DO NOT TRACK)
+Raw_Datasets/
+Datasets/
+data/raw/
+
+# Large processed artifacts (optional safe rule)
+data/processed/*.parquet
+data/processed/*.csv
+
+# Model artifacts (future-proof)
+models/
+*.pkl
+*.joblib
+*.h5
+*.pt
+
+# ============================================================
+# CACHE / TEMP
+# ============================================================
+
+.cache/
+*.tmp
+*.log
+
+# ============================================================
+# SYSTEM FILES
+# ============================================================
+
+.DS_Store
+Thumbs.db
+
+# ============================================================
+# IDE
+# ============================================================
+
+.vscode/
+.idea/
+
+# ============================================================
+# NOTEBOOK OUTPUT (optional safety)
+# ============================================================
+
+*.nbconvert.ipynb
