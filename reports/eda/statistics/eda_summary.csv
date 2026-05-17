@@ -1,0 +1,7 @@
+metric,value
+rows,133731.0
+features,8.0
+return_skew,1.4991509836187487
+return_kurtosis,134.35212522100613
+adf_pvalue,0.0
+arch_pvalue,4.362295106666947e-56
