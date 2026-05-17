@@ -1,0 +1,150 @@
+Forecast future volatility distribution from causal historical market state.
+
+That is already a real quant research problem.
+
+The Correct First Production Module
+MODULE 01 — Volatility Intelligence Engine
+
+This module should contain:
+
+1. Data Layer
+ingestion
+validation
+causal preprocessing
+resampling
+missing handling
+timezone normalization
+2. Feature Layer
+returns
+realized volatility
+range features
+volatility estimators
+rolling structure
+session structure
+regime hints
+3. Sequence Builder
+causal windows
+walk-forward splits
+train/val/test generators
+4. Modeling Layer
+
+Contains multiple benchmark families:
+
+Statistical
+EWMA
+GARCH
+EGARCH
+GJR-GARCH
+ML
+XGBoost
+LightGBM
+CatBoost
+DL
+LSTM
+GRU
+Temporal CNN (TCN)
+Transformer
+PatchTST
+Hybrid
+GARCH + LSTM
+GARCH residual learning
+Transformer + volatility embeddings
+5. Evaluation Layer
+QLIKE
+RMSE
+MAE
+MAPE
+Directional volatility accuracy
+volatility regime accuracy
+calibration
+residual diagnostics
+6. Inference Layer
+rolling predictions
+online forecasting
+uncertainty estimation
+future horizon support
+7. Deployment Layer
+FastAPI
+Streamlit
+MLflow/W&B
+Docker
+VERY IMPORTANT:
+Your Model Choice Order Matters
+
+Do NOT jump to Transformers first.
+
+That is a major research mistake.
+
+The correct progression is:
+
+STAGE 1 — Statistical Truth Baselines
+
+These establish:
+
+market predictability floor
+realistic expectations
+noise level
+volatility persistence structure
+
+You MUST do:
+
+A. EWMA
+B. GARCH(1,1)
+C. EGARCH
+D. GJR-GARCH
+
+Without these, you cannot evaluate DL models properly.
+
+Many DL papers fail because they never beat GARCH.
+
+STAGE 2 — ML Baselines
+
+Then:
+
+XGBoost
+LightGBM
+
+using engineered volatility features.
+
+These are extremely hard baselines to beat.
+
+Especially in finance.
+
+STAGE 3 — Sequence Deep Learning
+
+Then:
+
+LSTM
+GRU
+TCN
+
+ONLY after baseline validation.
+
+STAGE 4 — Advanced Sequence Models
+
+Only after:
+
+stable evaluation
+walk-forward success
+no leakage
+
+Then:
+
+Transformer
+TFT
+PatchTST
+Mamba/S4 later
+STAGE 5 — Hybrid Systems
+
+This is where your roadmap becomes very strong.
+
+Examples:
+
+GARCH + LSTM
+
+Use:
+
+GARCH = conditional variance prior
+LSTM = nonlinear residual correction
+
+This is actually aligned with your future Line B philosophy.
