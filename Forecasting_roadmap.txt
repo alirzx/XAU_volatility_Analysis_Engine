@@ -1,150 +1,164 @@
-Forecast future volatility distribution from causal historical market state.
+XAUUSD Volatility forecasting module.
 
-That is already a real quant research problem.
+14. Recommended Roadmap (FINALIZED)
+PHASE 1 — Data Infrastructure
+Goal
 
-The Correct First Production Module
-MODULE 01 — Volatility Intelligence Engine
+Production causal pipeline.
 
-This module should contain:
+Tasks
+raw loaders
+resampling engine
+multi-TF aligner
+leakage validator
+feature registry
 
-1. Data Layer
-ingestion
-validation
-causal preprocessing
-resampling
-missing handling
-timezone normalization
-2. Feature Layer
-returns
-realized volatility
-range features
-volatility estimators
-rolling structure
-session structure
-regime hints
-3. Sequence Builder
+Deliverable:
+
+processed multi-timeframe causal dataset
+PHASE 2 — Feature Engineering
+Add
+realized volatility families
+session features
+momentum
+rolling statistics
+volatility clustering
+regime labels
+
+Deliverable:
+
+feature store
+PHASE 3 — Sequence System
+Add
 causal windows
 walk-forward splits
+PyTorch Dataset
+dataloaders
 train/val/test generators
-4. Modeling Layer
 
-Contains multiple benchmark families:
+You already started this.
 
-Statistical
-EWMA
-GARCH
-EGARCH
-GJR-GARCH
-ML
-XGBoost
-LightGBM
-CatBoost
-DL
-LSTM
+PHASE 4 — Preprocessing
+Add
+train-only scalers
+robust scaling
+leakage-safe transforms
+normalization registry
+PHASE 5 — Baseline Models
+
+Order:
+
 GRU
-Temporal CNN (TCN)
-Transformer
-PatchTST
-Hybrid
-GARCH + LSTM
-GARCH residual learning
-Transformer + volatility embeddings
-5. Evaluation Layer
-QLIKE
-RMSE
-MAE
-MAPE
-Directional volatility accuracy
-volatility regime accuracy
-calibration
-residual diagnostics
-6. Inference Layer
-rolling predictions
-online forecasting
-uncertainty estimation
-future horizon support
-7. Deployment Layer
-FastAPI
-Streamlit
-MLflow/W&B
-Docker
-VERY IMPORTANT:
-Your Model Choice Order Matters
-
-Do NOT jump to Transformers first.
-
-That is a major research mistake.
-
-The correct progression is:
-
-STAGE 1 — Statistical Truth Baselines
-
-These establish:
-
-market predictability floor
-realistic expectations
-noise level
-volatility persistence structure
-
-You MUST do:
-
-A. EWMA
-B. GARCH(1,1)
-C. EGARCH
-D. GJR-GARCH
-
-Without these, you cannot evaluate DL models properly.
-
-Many DL papers fail because they never beat GARCH.
-
-STAGE 2 — ML Baselines
-
-Then:
-
-XGBoost
-LightGBM
-
-using engineered volatility features.
-
-These are extremely hard baselines to beat.
-
-Especially in finance.
-
-STAGE 3 — Sequence Deep Learning
-
-Then:
-
 LSTM
-GRU
 TCN
 
-ONLY after baseline validation.
+Evaluate all.
 
-STAGE 4 — Advanced Sequence Models
-
-Only after:
-
-stable evaluation
-walk-forward success
-no leakage
-
-Then:
-
+PHASE 6 — Advanced Models
 Transformer
-TFT
+Informer
 PatchTST
-Mamba/S4 later
-STAGE 5 — Hybrid Systems
+PHASE 7 — Probabilistic Forecasting
+quantile loss
+uncertainty estimation
+calibration
+PHASE 8 — Evaluation
 
-This is where your roadmap becomes very strong.
+NOT only MSE.
 
-Examples:
+Need:
 
-GARCH + LSTM
+directional volatility accuracy
+calibration
+regime robustness
+stress periods
+volatility spike recall
+PHASE 9 — Inference System
 
-Use:
+Real-time pipeline:
 
-GARCH = conditional variance prior
-LSTM = nonlinear residual correction
+latest candles
+→ feature builder
+→ scaler
+→ sequence builder
+→ model
+→ volatility forecast
+PHASE 10 — API
 
-This is actually aligned with your future Line B philosophy.
+FastAPI:
+
+/predict
+/regime
+/health
+15. Final Recommended Repo Structure
+
+Your proposed structure is now actually very good.
+
+I would only improve it slightly.
+
+RECOMMENDED FINAL STRUCTURE
+XAU_Volatility_Forecasting/
+
+├── configs/
+│
+├── data/
+│   ├── raw/
+│   ├── interim/
+│   ├── processed/
+│   ├── sequences/
+│   └── artifacts/
+│
+├── logs/
+│
+├── reports/
+│   ├── eda/
+│   ├── validation/
+│   ├── training/
+│   ├── evaluation/
+│   └── backtests/
+│
+├── models/
+│   ├── checkpoints/
+│   ├── exported/
+│   └── scalers/
+│
+├── tests/
+│   ├── data/
+│   ├── features/
+│   ├── preprocessing/
+│   ├── sequence/
+│   ├── models/
+│   └── inference/
+│
+├── src/
+│   │
+│   ├── data/
+│   │   ├── loaders/
+│   │   ├── resampling/
+│   │   ├── alignment/
+│   │   ├── validation/
+│   │   └── feature_engineering/
+│   │
+│   ├── preprocessing/
+│   │
+│   ├── sequence/
+│   │
+│   ├── models/
+│   │   ├── baselines/
+│   │   ├── transformers/
+│   │   ├── hybrid/
+│   │   └── losses/
+│   │
+│   ├── training/
+│   │
+│   ├── evaluation/
+│   │
+│   ├── inference/
+│   │
+│   ├── api/
+│   │
+│   └── utils/
+│
+├── requirements.txt
+├── pyproject.toml
+└── README.md
