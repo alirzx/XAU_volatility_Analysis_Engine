@@ -1,0 +1,30 @@
+volatility:
+  rolling_std_windows:
+    - 12
+    - 24
+    - 48
+
+  atr_windows:
+    - 14
+    - 28
+
+  zscore_windows:
+    - 24
+    - 48
+
+momentum:
+  return_windows:
+    - 1
+    - 3
+    - 6
+    - 12
+
+regimes:
+  volatility_quantiles:
+    low: 0.33
+    high: 0.66
+
+targets:
+  future_horizons:
+    - 48
+    - 192

@@ -1,0 +1,41 @@
+project:
+  name: XAU_Volatility_Forecasting
+
+paths:
+  raw_data_dir: data/raw/kaggle_dataset
+  interim_dir: data/interim
+  feature_dir: data/features
+  artifact_dir: data/artifacts
+  sequence_dir: data/sequences
+
+master_timeframe: 5m
+
+supported_timeframes:
+  - 1m
+  - 5m
+  - 15m
+  - 30m
+  - 1h
+  - 4h
+  - 1d
+
+csv_mapping:
+  1m: XAU_1m_data.csv
+  5m: XAU_5m_data.csv
+  15m: XAU_15m_data.csv
+  30m: XAU_30m_data.csv
+  1h: XAU_1h_data.csv
+  4h: XAU_4h_data.csv
+  1d: XAU_1d_data.csv
+
+schema:
+  datetime_column: timestamp
+  open: open
+  high: high
+  low: low
+  close: close
+  volume: volume
+
+timezone:
+  source: UTC
+  target: UTC
