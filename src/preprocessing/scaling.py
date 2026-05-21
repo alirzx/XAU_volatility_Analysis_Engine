@@ -1,24 +1,34 @@
 from pathlib import Path
 
 import joblib
-from sklearn.preprocessing import StandardScaler
+import numpy as np
+from sklearn.preprocessing import RobustScaler
 
 
-class FeatureScaler:
+class LeakageSafeScaler:
+    """
+    Fits only on training data.
+    Applies same scaler to validation/test.
+    """
+
     def __init__(self):
-        self.scaler = StandardScaler()
+        self.scaler = RobustScaler()
 
-    def fit(self, train_df):
-        self.scaler.fit(train_df)
+    def fit(self, x_train: np.ndarray):
+        self.scaler.fit(x_train)
 
-    def transform(self, df):
-        return self.scaler.transform(df)
+    def transform(self, x: np.ndarray):
+        return self.scaler.transform(x)
 
-    def fit_transform(self, train_df):
-        return self.scaler.fit_transform(train_df)
+    def fit_transform(self, x_train: np.ndarray):
+        return self.scaler.fit_transform(x_train)
 
-    def save(self, path: Path):
+    def save(self, path: str):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(self.scaler, path)
 
-    def load(self, path: Path):
-        self.scaler = joblib.load(path)
+    @classmethod
+    def load(cls, path: str):
+        instance = cls()
+        instance.scaler = joblib.load(path)
+        return instance
