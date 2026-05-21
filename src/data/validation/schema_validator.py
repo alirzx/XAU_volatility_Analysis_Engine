@@ -2,14 +2,13 @@ import pandas as pd
 
 
 REQUIRED_COLUMNS = [
-    "timestamp",
+    "date",
     "open",
     "high",
     "low",
     "close",
     "volume",
 ]
-
 
 class SchemaValidator:
     @staticmethod
