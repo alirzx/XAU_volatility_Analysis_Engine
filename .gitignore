@@ -29,13 +29,6 @@ data/raw/
 data/processed/*.parquet
 data/processed/*.csv
 
-# Model artifacts (future-proof)
-models/
-*.pkl
-*.joblib
-*.h5
-*.pt
-
 # ============================================================
 # CACHE / TEMP
 # ============================================================
