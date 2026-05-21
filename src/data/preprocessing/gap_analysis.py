@@ -17,19 +17,34 @@ class GapAnalyzer:
         df: pd.DataFrame,
         frequency: str,
     ) -> GapAnalysisResult:
+
+        if df.empty:
+            return GapAnalysisResult(
+                expected_rows=0,
+                actual_rows=0,
+                missing_rows=0,
+                completeness_ratio=0.0,
+            )
+
         expected_index = pd.date_range(
             start=df.index.min(),
             end=df.index.max(),
             freq=frequency,
-            tz="UTC",
         )
 
         expected_rows = len(expected_index)
         actual_rows = len(df)
 
-        missing_rows = expected_rows - actual_rows
+        missing_rows = max(
+            expected_rows - actual_rows,
+            0,
+        )
 
-        completeness_ratio = actual_rows / expected_rows
+        completeness_ratio = (
+            actual_rows / expected_rows
+            if expected_rows > 0
+            else 0.0
+        )
 
         return GapAnalysisResult(
             expected_rows=expected_rows,
