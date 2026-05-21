@@ -1,0 +1,5 @@
+input_dim: 64
+channels: [64, 128, 128]
+kernel_size: 3
+dropout: 0.2
+output_dim: 1
