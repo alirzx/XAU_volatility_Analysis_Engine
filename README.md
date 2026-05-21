@@ -125,7 +125,7 @@ This structure ensures:
 * scalability to additional tasks (regime, direction, uncertainty)
 * clean migration into future multi-task systems
 
-```
+text ```
 
 
 # 6. Data Engineering Pipeline (Phase 1 Foundation)
