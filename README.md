@@ -1,4 +1,4 @@
-````markdown
+
 # XAUUSD Volatility Forecasting System
 
 A production-oriented, multi-timeframe machine learning pipeline for forecasting **realized volatility of XAUUSD (Gold/USD)** using leakage-safe, causal, and modular financial time-series architecture.
@@ -126,7 +126,7 @@ This structure ensures:
 * scalability to additional tasks (regime, direction, uncertainty)
 * clean migration into future multi-task systems
 
----
+```
 
 # 6. Data Engineering Pipeline (Phase 1 Foundation)
 
