@@ -29,7 +29,7 @@ csv_mapping:
   1d: XAU_1d_data.csv
 
 schema:
-  datetime_column: timestamp
+  datetime_column: date
   open: open
   high: high
   low: low
