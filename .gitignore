@@ -56,3 +56,13 @@ Thumbs.db
 # ============================================================
 
 *.nbconvert.ipynb
+
+#model files
+artifacts/
+
+#model ready data
+data/features/
+
+#.npy files
+data/sequences/
+data/splits/
