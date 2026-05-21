@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.data.loaders import XAUCsvLoader
+from src.data.loader.csv_loader import XAUCsvLoader
 from src.data.preprocessing.cleaning import MarketDataCleaner
 from src.data.preprocessing.gap_analysis import GapAnalyzer
 from src.data.validation.schema_validator import SchemaValidator
@@ -25,11 +25,10 @@ TIMEFRAME_TO_FREQ = {
     "5m": "5min",
     "15m": "15min",
     "30m": "30min",
-    "1h": "1H",
-    "4h": "4H",
-    "1d": "1D",
+    "1h": "1h",
+    "4h": "4h",
+    "1d": "1d",
 }
-
 
 class FeaturePipeline:
     def __init__(self):
@@ -38,7 +37,7 @@ class FeaturePipeline:
         )
 
         self.feature_config = load_yaml(
-            "configs/features/volatility_features.yaml"
+            "configs/volatility/volatility_features.yaml"
         )
 
         self.raw_dir = Path(
