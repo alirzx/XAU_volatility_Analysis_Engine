@@ -11,7 +11,7 @@ class MarketDataCleaner:
     @staticmethod
     def parse_datetime(
         df: pd.DataFrame,
-        column_name: str = "timestamp",
+        column_name: str = "date"
     ) -> pd.DataFrame:
         df[column_name] = pd.to_datetime(df[column_name], utc=True)
 
