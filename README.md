@@ -46,66 +46,62 @@ Instead, this system introduces:
 - scalable architecture for multi-task learning expansion
 
 ---
-# 3. Target Definition — Future Realized Volatility
+## Future Realized Volatility Target
 
-The primary prediction target of the system is **future realized volatility (RV)** computed over a forward return horizon.
+The core prediction objective of the framework is **future realized volatility forecasting** over a forward horizon \( H \).
 
-The target is defined as:
+Future realized volatility is defined as:
 
-\[
+$$
 RV_{t,H} =
 \sqrt{
 \sum_{i=1}^{H}
 r_{t+i}^{2}
 }
-\]
+$$
 
 where:
 
-- \( r_{t+i} \) denotes the log return at future timestep \( t+i \)
-- \( H \) represents the forecasting horizon
-- \( RV_{t,H} \) is the realized volatility observed after time \( t \)
+- \( r_{t+i} \) denotes the future log return at timestep \( t+i \)
+- \( H \) is the forecasting horizon
+- \( RV_{t,H} \) represents the realized volatility observed after time \( t \)
 
 Log returns are computed as:
 
-\[
+$$
 r_t =
 \log\left(
 \frac{P_t}{P_{t-1}}
 \right)
-\]
+$$
 
-where \( P_t \) is the closing price at timestep \( t \).
+where \( P_t \) denotes the closing price at timestep \( t \).
 
----
+### Why Realized Volatility?
 
-## Why Realized Volatility?
+Unlike directional price forecasting, realized volatility models the **magnitude of market movement** independent of direction. This formulation is widely adopted in quantitative finance because it:
 
-This target formulation is widely used in quantitative finance and volatility modeling because it:
+- captures latent market uncertainty
+- reduces directional noise in price series
+- aligns with institutional risk modeling workflows
+- produces smoother regression targets for deep learning
+- preserves temporal structure across multi-timeframe sequences
 
-- captures the magnitude of market movement independent of direction
-- reduces sensitivity to short-term price noise
-- aligns with institutional risk and derivatives modeling
-- produces a smoother and more learnable regression signal
-- preserves temporal structure for sequence-based deep learning models
+### Multi-Horizon Forecasting
 
----
+The framework supports multiple volatility horizons, enabling both short-term and medium-term forecasting regimes.
 
-## Multi-Horizon Forecasting
+Examples include:
 
-The framework supports multiple future horizons, enabling both short-term and medium-term volatility forecasting.
-
-Example horizons:
-
-- \( H = 48 \) → short-term volatility
-- \( H = 192 \) → medium-term volatility
+- \( H = 48 \) → short-term realized volatility
+- \( H = 192 \) → medium-term realized volatility
 
 This design also enables future extensions such as:
 
-- multi-task volatility forecasting
-- regime-aware prediction systems
+- multi-task volatility prediction
 - probabilistic volatility estimation
-- transformer-based temporal forecasting architectures
+- regime-aware forecasting
+- transformer-based temporal volatility modeling
 ---
 
 # 4. Multi-Timeframe Architecture
