@@ -57,6 +57,9 @@ Thumbs.db
 
 *.nbconvert.ipynb
 
+
+#notebooks
+Notebooks
 #model files
 artifacts/
 
