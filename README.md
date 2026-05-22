@@ -46,29 +46,66 @@ Instead, this system introduces:
 - scalable architecture for multi-task learning expansion
 
 ---
+# 3. Target Definition — Future Realized Volatility
 
-# 3. Target Definition: Volatility Forecasting
+The primary prediction target of the system is **future realized volatility (RV)** computed over a forward return horizon.
 
-The core prediction target is **future realized volatility**, defined over return series:
+The target is defined as:
 
 \[
-RV_{t,H} = \sqrt{\sum_{i=t+1}^{t+H} r_i^2}
+RV_{t,H} =
+\sqrt{
+\sum_{i=1}^{H}
+r_{t+i}^{2}
+}
 \]
 
 where:
 
-- \( r_i \) = log return of price at time i  
-- \( H \) = forecast horizon (multi-horizon supported)
+- \( r_{t+i} \) denotes the log return at future timestep \( t+i \)
+- \( H \) represents the forecasting horizon
+- \( RV_{t,H} \) is the realized volatility observed after time \( t \)
 
-This formulation is chosen because:
+Log returns are computed as:
 
-- it is stable under noisy market conditions
-- it removes directional randomness
-- it aligns with institutional risk modeling
-- it provides a smooth and learnable signal for deep models
+\[
+r_t =
+\log\left(
+\frac{P_t}{P_{t-1}}
+\right)
+\]
 
-The system supports multiple horizons (e.g., short-term and mid-term volatility prediction), enabling future multi-task extensions.
+where \( P_t \) is the closing price at timestep \( t \).
 
+---
+
+## Why Realized Volatility?
+
+This target formulation is widely used in quantitative finance and volatility modeling because it:
+
+- captures the magnitude of market movement independent of direction
+- reduces sensitivity to short-term price noise
+- aligns with institutional risk and derivatives modeling
+- produces a smoother and more learnable regression signal
+- preserves temporal structure for sequence-based deep learning models
+
+---
+
+## Multi-Horizon Forecasting
+
+The framework supports multiple future horizons, enabling both short-term and medium-term volatility forecasting.
+
+Example horizons:
+
+- \( H = 48 \) → short-term volatility
+- \( H = 192 \) → medium-term volatility
+
+This design also enables future extensions such as:
+
+- multi-task volatility forecasting
+- regime-aware prediction systems
+- probabilistic volatility estimation
+- transformer-based temporal forecasting architectures
 ---
 
 # 4. Multi-Timeframe Architecture
