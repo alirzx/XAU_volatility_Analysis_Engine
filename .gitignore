@@ -59,7 +59,8 @@ Thumbs.db
 
 
 #notebooks
-Notebooks
+Notebooks/
+
 #model files
 artifacts/
 
