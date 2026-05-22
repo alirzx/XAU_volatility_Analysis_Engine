@@ -70,3 +70,6 @@ data/features/
 #.npy files
 data/sequences/
 data/splits/
+
+#tmps
+.Forecasting_roadmap.txt
