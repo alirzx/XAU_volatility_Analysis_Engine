@@ -30,9 +30,9 @@ def main():
 
     #  MULTI MODEL TRAINING
     models = [
-        "src.training.train_lstm",
-        "src.training.train_tcn",
-        "src.training.train_multibranch_lstm",
+        #"src.training.train_lstm",
+        #"src.training.train_multibranch_lstm",
+        "src.training.train_tcn"
     ]
 
     for m in models:
