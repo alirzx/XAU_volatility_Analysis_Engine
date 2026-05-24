@@ -35,6 +35,7 @@ def evaluate_model(
         Path("artifacts")
         / "evaluation"
         / model_name.lower()
+        / split.lower()
     )
 
     output_dir.mkdir(

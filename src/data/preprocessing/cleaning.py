@@ -1,40 +1,88 @@
+from dataclasses import dataclass
+
 import pandas as pd
 
+from src.utils.logger import get_logger
 
-class MarketDataCleaner:
+
+logger = get_logger()
+
+
+@dataclass
+class GapAnalysisResult:
+    expected_rows: int
+    actual_rows: int
+    missing_rows: int
+    completeness_ratio: float
+
+
+class GapAnalyzer:
+
     @staticmethod
-    def standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
-        df.columns = [column.strip().lower() for column in df.columns]
-
-        return df
-
-    @staticmethod
-    def parse_datetime(
+    def analyze(
         df: pd.DataFrame,
-        column_name: str = "date"
-    ) -> pd.DataFrame:
-        df[column_name] = pd.to_datetime(df[column_name], utc=True)
+        frequency: str,
+    ) -> GapAnalysisResult:
 
-        df = df.sort_values(column_name)
-        df = df.set_index(column_name)
+        if df.empty:
 
-        return df
+            logger.warning(
+                "Gap analysis received empty dataframe"
+            )
 
-    @staticmethod
-    def remove_duplicates(df: pd.DataFrame) -> pd.DataFrame:
-        return df[~df.index.duplicated(keep="first")]
+            return GapAnalysisResult(
+                expected_rows=0,
+                actual_rows=0,
+                missing_rows=0,
+                completeness_ratio=0.0,
+            )
 
-    @staticmethod
-    def enforce_numeric(df: pd.DataFrame) -> pd.DataFrame:
-        numeric_columns = [
-            "open",
-            "high",
-            "low",
-            "close",
-            "volume",
+        expected_index = pd.date_range(
+            start=df.index.min(),
+            end=df.index.max(),
+            freq=frequency,
+            tz=df.index.tz,
+        )
+
+        # remove weekends for FX/XAU
+        expected_index = expected_index[
+            expected_index.dayofweek < 5
         ]
 
-        for column in numeric_columns:
-            df[column] = pd.to_numeric(df[column], errors="coerce")
+        missing_timestamps = (
+            expected_index.difference(df.index)
+        )
 
-        return df
+        expected_rows = len(expected_index)
+
+        actual_rows = len(df)
+
+        missing_rows = len(missing_timestamps)
+
+        completeness_ratio = (
+            actual_rows / expected_rows
+            if expected_rows > 0
+            else 0.0
+        )
+
+        logger.info(
+            f"Gap analysis completed | "
+            f"expected={expected_rows} | "
+            f"actual={actual_rows} | "
+            f"missing={missing_rows} | "
+            f"completeness={completeness_ratio:.4f}"
+        )
+
+        if missing_rows > 0:
+
+            logger.warning(
+                f"Sample missing timestamps: "
+                f"{list(missing_timestamps[:5])}"
+            )
+
+        return GapAnalysisResult(
+            expected_rows=expected_rows,
+            actual_rows=actual_rows,
+            missing_rows=missing_rows,
+            completeness_ratio=completeness_ratio,
+        )

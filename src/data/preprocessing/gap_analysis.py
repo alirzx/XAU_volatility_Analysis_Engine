@@ -2,6 +2,11 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from src.utils.logger import get_logger
+
+
+logger = get_logger()
+
 
 @dataclass
 class GapAnalysisResult:
@@ -12,6 +17,7 @@ class GapAnalysisResult:
 
 
 class GapAnalyzer:
+
     @staticmethod
     def analyze(
         df: pd.DataFrame,
@@ -19,6 +25,11 @@ class GapAnalyzer:
     ) -> GapAnalysisResult:
 
         if df.empty:
+
+            logger.warning(
+                "Gap analysis received empty dataframe"
+            )
+
             return GapAnalysisResult(
                 expected_rows=0,
                 actual_rows=0,
@@ -32,19 +43,36 @@ class GapAnalyzer:
             freq=frequency,
         )
 
+        missing_timestamps = (
+            expected_index.difference(df.index)
+        )
+
         expected_rows = len(expected_index)
+
         actual_rows = len(df)
 
-        missing_rows = max(
-            expected_rows - actual_rows,
-            0,
-        )
+        missing_rows = len(missing_timestamps)
 
         completeness_ratio = (
             actual_rows / expected_rows
             if expected_rows > 0
             else 0.0
         )
+
+        logger.info(
+            f"Gap analysis completed | "
+            f"expected={expected_rows} | "
+            f"actual={actual_rows} | "
+            f"missing={missing_rows} | "
+            f"completeness={completeness_ratio:.4f}"
+        )
+
+        if missing_rows > 0:
+
+            logger.warning(
+                f"Sample missing timestamps: "
+                f"{list(missing_timestamps[:5])}"
+            )
 
         return GapAnalysisResult(
             expected_rows=expected_rows,

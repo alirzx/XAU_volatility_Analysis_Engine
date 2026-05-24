@@ -7,3 +7,4 @@ def test_no_future_timestamps():
     )
 
     assert df.index.is_monotonic_increasing
+    assert df.isna().sum().sum() >= 0

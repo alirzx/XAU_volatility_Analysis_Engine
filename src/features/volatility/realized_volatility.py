@@ -3,24 +3,20 @@ import pandas as pd
 
 
 class RealizedVolatilityFeatures:
-    @staticmethod
-    def log_returns(df: pd.DataFrame) -> pd.Series:
-        return np.log(df["close"] / df["close"].shift(1))
+
+    EPSILON = 1e-8
 
     @staticmethod
-    def rolling_realized_volatility(
-        returns: pd.Series,
-        window: int,
-    ) -> pd.Series:
+    def log_returns(df: pd.DataFrame):
+        close = df["close"].astype(float).replace(0, np.nan)
+        return np.log(close / close.shift(1))
+
+    @staticmethod
+    def rolling_realized_volatility(returns: pd.Series, window: int):
         return np.sqrt(
-            returns.pow(2)
-            .rolling(window=window)
-            .sum()
+            returns.pow(2).rolling(window=window, min_periods=window).sum()
         )
 
     @staticmethod
-    def rolling_std(
-        returns: pd.Series,
-        window: int,
-    ) -> pd.Series:
-        return returns.rolling(window=window).std()
+    def rolling_std(returns: pd.Series, window: int):
+        return returns.rolling(window=window, min_periods=window).std()

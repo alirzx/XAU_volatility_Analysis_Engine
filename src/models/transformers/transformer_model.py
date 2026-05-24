@@ -5,12 +5,12 @@ import torch.nn as nn
 class TransformerModel(nn.Module):
     def __init__(
         self,
-        input_dim,
-        d_model,
-        nhead,
-        num_layers,
-        dropout,
-        output_dim,
+        input_dim: int,
+        d_model: int,
+        nhead: int,
+        num_layers: int,
+        dropout: float,
+        output_dim: int = 1,
     ):
         super().__init__()
 
@@ -36,7 +36,11 @@ class TransformerModel(nn.Module):
         )
 
     def forward(self, x):
+
         x = self.input_projection(x)
         x = self.encoder(x)
-        x = x[:, -1, :]
-        return self.head(x)
+
+        # FIX: better than last token (important for financial series)
+        x = torch.mean(x, dim=1)
+
+        return self.head(x).squeeze(-1)

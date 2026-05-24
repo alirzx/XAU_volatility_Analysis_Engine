@@ -1,174 +1,175 @@
-from dataclasses import dataclass
 from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from tqdm import tqdm
 
 from src.utils.logger import get_logger
-
+from src.features.targets.volatility_targets import VolatilityTargets
 
 logger = get_logger()
 
+TARGET_HORIZON = 48
 
+
+# =========================================================
+# CONFIG
+# =========================================================
 @dataclass
-class SequenceSample:
-    x_5m: np.ndarray
-    x_15m: np.ndarray
-    x_1h: np.ndarray
-    target: float
-    timestamp: str
+class SequenceConfig:
+    window_5m: int = 64
+    window_15m: int = 32
+    window_1h: int = 16
 
 
+# =========================================================
+# BUILDER
+# =========================================================
 class MultiTimeframeSequenceBuilder:
-    def __init__(
-        self,
-        window_5m: int,
-        window_15m: int,
-        window_1h: int,
-    ):
-        self.window_5m = window_5m
-        self.window_15m = window_15m
-        self.window_1h = window_1h
 
-    def build_sample(
-        self,
-        features_5m: pd.DataFrame,
-        features_15m: pd.DataFrame,
-        features_1h: pd.DataFrame,
-        target_series: pd.Series,
-        current_timestamp,
-    ):
+    def __init__(self, cfg: SequenceConfig):
+        self.cfg = cfg
 
-        x_5m = (
-            features_5m.loc[:current_timestamp]
-            .tail(self.window_5m)
-        )
+    # -----------------------------------------------------
+    @staticmethod
+    def _feature_columns(df: pd.DataFrame):
+        return [c for c in df.columns if not c.startswith("target_")]
 
-        x_15m = (
-            features_15m.loc[:current_timestamp]
-            .tail(self.window_15m)
-        )
+    # -----------------------------------------------------
+    def _prepare_arrays(self, df: pd.DataFrame, window: int):
+        """
+        Convert dataframe → numpy for fast slicing
+        """
+        cols = self._feature_columns(df)
+        arr = df[cols].to_numpy(np.float32)
+        return arr, cols
 
-        x_1h = (
-            features_1h.loc[:current_timestamp]
-            .tail(self.window_1h)
-        )
+    # -----------------------------------------------------
+    def _build_target_vectorized(self, df_5m: pd.DataFrame):
+        """
+        Precompute target ONCE (massive speed gain)
+        """
+        if "log_return" not in df_5m.columns:
+            raise ValueError("log_return missing in 5m dataset")
 
-        if (
-            len(x_5m) < self.window_5m
-            or len(x_15m) < self.window_15m
-            or len(x_1h) < self.window_1h
-        ):
-            return None
+        return VolatilityTargets.relative_future_volatility(
+            returns=df_5m["log_return"],
+            horizon=TARGET_HORIZON,
+        ).to_numpy(dtype=np.float32)
 
-        target = target_series.loc[current_timestamp]
+    # -----------------------------------------------------
+    def build(self, f5, f15, f1h):
 
-        return SequenceSample(
-            x_5m=x_5m.values.astype(np.float32),
-            x_15m=x_15m.values.astype(np.float32),
-            x_1h=x_1h.values.astype(np.float32),
-            target=np.float32(target),
-            timestamp=str(current_timestamp),
-        )
+        logger.info("Converting dataframes → numpy arrays")
+
+        x5, c5 = self._prepare_arrays(f5, self.cfg.window_5m)
+        x15, c15 = self._prepare_arrays(f15, self.cfg.window_15m)
+        x1h, c1h = self._prepare_arrays(f1h, self.cfg.window_1h)
+
+        y = self._build_target_vectorized(f5)
+
+        n = len(f5)
+
+        X5_out = []
+        X15_out = []
+        X1h_out = []
+        Y_out = []
+
+        skipped = 0
+
+        logger.info(f"Total anchors: {n}")
+
+        # =====================================================
+        # FAST LOOP (NO PANDAS INSIDE)
+        # =====================================================
+        for i in tqdm(range(n)):
+
+            if i < max(self.cfg.window_5m,
+                       self.cfg.window_15m,
+                       self.cfg.window_1h):
+                skipped += 1
+                continue
+
+            y_i = y[i]
+            if np.isnan(y_i):
+                skipped += 1
+                continue
+
+            x5_i = x5[i - self.cfg.window_5m:i]
+            x15_i = x15[i - self.cfg.window_15m:i]
+            x1h_i = x1h[i - self.cfg.window_1h:i]
+
+            if (
+                x5_i.shape[0] != self.cfg.window_5m or
+                x15_i.shape[0] != self.cfg.window_15m or
+                x1h_i.shape[0] != self.cfg.window_1h
+            ):
+                skipped += 1
+                continue
+
+            X5_out.append(x5_i)
+            X15_out.append(x15_i)
+            X1h_out.append(x1h_i)
+            Y_out.append(y_i)
+
+            if i % 10000 == 0:
+                logger.info(
+                    f"i={i} | samples={len(Y_out)} | skipped={skipped}"
+                )
+
+        logger.info("Stacking arrays...")
+
+        X5_out = np.array(X5_out, dtype=np.float32)
+        X15_out = np.array(X15_out, dtype=np.float32)
+        X1h_out = np.array(X1h_out, dtype=np.float32)
+        Y_out = np.array(Y_out, dtype=np.float32)
+
+        return X5_out, X15_out, X1h_out, Y_out
 
 
+# =========================================================
+# PIPELINE
+# =========================================================
 def run_sequence_pipeline():
 
-    logger.info("LOADING FEATURE DATASETS")
+    logger.info("=" * 80)
+    logger.info("FAST MULTI-TIMEFRAME SEQUENCE PIPELINE")
+    logger.info("=" * 80)
 
-    features_5m = pd.read_parquet(
-        "data/features/5m/features_5m.parquet"
-    )
+    f5 = pd.read_parquet("data/features/5m/features_5m.parquet")
+    f15 = pd.read_parquet("data/features/15m/features_15m.parquet")
+    f1h = pd.read_parquet("data/features/1h/features_1h.parquet")
 
-    features_15m = pd.read_parquet(
-        "data/features/15m/features_15m.parquet"
-    )
+    logger.info(f"5m: {f5.shape}")
+    logger.info(f"15m: {f15.shape}")
+    logger.info(f"1h: {f1h.shape}")
 
-    features_1h = pd.read_parquet(
-        "data/features/1h/features_1h.parquet"
-    )
+    cfg = SequenceConfig()
 
-    target_column = "target_future_rv_48"
+    builder = MultiTimeframeSequenceBuilder(cfg)
 
-    builder = MultiTimeframeSequenceBuilder(
-        window_5m=64,
-        window_15m=32,
-        window_1h=16,
-    )
+    X5, X15, X1H, y = builder.build(f5, f15, f1h)
 
-    common_index = (
-        features_5m.index
-        .intersection(features_15m.index)
-        .intersection(features_1h.index)
-    )
+    logger.info("=" * 80)
+    logger.info("FINAL SHAPES")
+    logger.info("=" * 80)
 
-    logger.info(
-        f"COMMON TIMESTAMPS: {len(common_index)}"
-    )
-
-    sequence_samples = []
-
-    for idx, timestamp in enumerate(common_index):
-
-        sample = builder.build_sample(
-            features_5m=features_5m,
-            features_15m=features_15m,
-            features_1h=features_1h,
-            target_series=features_5m[target_column],
-            current_timestamp=timestamp,
-        )
-
-        if sample is not None:
-            sequence_samples.append(sample)
-
-        if idx % 5000 == 0:
-            logger.info(
-                f"Processed {idx}/{len(common_index)} timestamps"
-            )
-
-    logger.info(
-        f"TOTAL SEQUENCES GENERATED: {len(sequence_samples)}"
-    )
+    logger.info(f"X5: {X5.shape}")
+    logger.info(f"X15: {X15.shape}")
+    logger.info(f"X1H: {X1H.shape}")
+    logger.info(f"y: {y.shape}")
 
     save_dir = Path("data/sequences")
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    x_5m = np.stack(
-        [sample.x_5m for sample in sequence_samples]
-    )
-
-    x_15m = np.stack(
-        [sample.x_15m for sample in sequence_samples]
-    )
-
-    x_1h = np.stack(
-        [sample.x_1h for sample in sequence_samples]
-    )
-
-    y = np.array(
-        [sample.target for sample in sequence_samples],
-        dtype=np.float32,
-    )
-
-    timestamps = np.array(
-        [sample.timestamp for sample in sequence_samples]
-    )
-
-    np.save(save_dir / "x_5m.npy", x_5m)
-    np.save(save_dir / "x_15m.npy", x_15m)
-    np.save(save_dir / "x_1h.npy", x_1h)
+    np.save(save_dir / "x_5m.npy", X5)
+    np.save(save_dir / "x_15m.npy", X15)
+    np.save(save_dir / "x_1h.npy", X1H)
     np.save(save_dir / "y.npy", y)
-    np.save(save_dir / "timestamps.npy", timestamps)
 
-    logger.info("SEQUENCE DATASETS SAVED")
-
-    logger.info(f"x_5m shape: {x_5m.shape}")
-    logger.info(f"x_15m shape: {x_15m.shape}")
-    logger.info(f"x_1h shape: {x_1h.shape}")
-    logger.info(f"y shape: {y.shape}")
+    logger.info("Saved sequences successfully")
 
 
 if __name__ == "__main__":
     run_sequence_pipeline()
-
-

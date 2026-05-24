@@ -5,11 +5,11 @@ import torch.nn as nn
 class GRUModel(nn.Module):
     def __init__(
         self,
-        input_dim,
-        hidden_dim,
-        num_layers,
-        dropout,
-        output_dim,
+        input_dim: int,
+        hidden_dim: int,
+        num_layers: int,
+        dropout: float,
+        output_dim: int = 1,
     ):
         super().__init__()
 
@@ -17,7 +17,7 @@ class GRUModel(nn.Module):
             input_size=input_dim,
             hidden_size=hidden_dim,
             num_layers=num_layers,
-            dropout=dropout,
+            dropout=dropout if num_layers > 1 else 0.0,
             batch_first=True,
         )
 
@@ -29,6 +29,6 @@ class GRUModel(nn.Module):
         )
 
     def forward(self, x):
-        output, _ = self.gru(x)
-        last_hidden = output[:, -1, :]
-        return self.head(last_hidden)
+        out, _ = self.gru(x)
+        last = out[:, -1, :]
+        return self.head(last).squeeze(-1)

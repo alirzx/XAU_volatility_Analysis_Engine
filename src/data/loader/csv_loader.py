@@ -10,10 +10,18 @@ logger = get_logger()
 
 class XAUCsvLoader:
 
-    def __init__(self, raw_dir: Path):
-        self.raw_dir = raw_dir
+    def __init__(
+        self,
+        raw_dir: Path,
+        separator: str = ";",
+    ):
+        self.raw_dir = Path(raw_dir)
+        self.separator = separator
 
-    def load_csv(self, file_name: str) -> pd.DataFrame:
+    def load_csv(
+        self,
+        file_name: str,
+    ) -> pd.DataFrame:
 
         file_path = self.raw_dir / file_name
 
@@ -26,9 +34,17 @@ class XAUCsvLoader:
 
         df = pd.read_csv(
             file_path,
-            sep=";",
+            sep=self.separator,
             low_memory=False,
         )
+
+        if df.empty:
+            raise ValueError(
+                f"Loaded empty dataframe: {file_path}"
+            )
+
+        # remove duplicated column names
+        df = df.loc[:, ~df.columns.duplicated()]
 
         logger.info(
             f"Loaded dataframe shape: {df.shape}"

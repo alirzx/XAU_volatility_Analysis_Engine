@@ -1,5 +1,4 @@
 import pandas as pd
-
 from src.data.preprocessing.gap_analysis import GapAnalyzer
 
 
@@ -16,3 +15,4 @@ def test_gap_analysis():
     result = GapAnalyzer.analyze(df, frequency="5min")
 
     assert result.actual_rows == 10
+    assert result.completeness_ratio == 1.0

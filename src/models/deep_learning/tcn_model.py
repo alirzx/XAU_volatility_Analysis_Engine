@@ -37,6 +37,7 @@ class TemporalBlock(nn.Module):
         )
 
     def forward(self, x):
+
         out = self.conv1(x)
         out = self.relu1(out)
         out = self.dropout1(out)
@@ -47,10 +48,10 @@ class TemporalBlock(nn.Module):
 
         residual = x if self.downsample is None else self.downsample(x)
 
-        min_length = min(out.shape[-1], residual.shape[-1])
+        min_len = min(out.shape[-1], residual.shape[-1])
 
-        out = out[:, :, :min_length]
-        residual = residual[:, :, :min_length]
+        out = out[:, :, :min_len]
+        residual = residual[:, :, :min_len]
 
         return out + residual
 
@@ -58,11 +59,11 @@ class TemporalBlock(nn.Module):
 class TCNModel(nn.Module):
     def __init__(
         self,
-        input_dim,
-        channels,
-        kernel_size,
-        dropout,
-        output_dim,
+        input_dim: int,
+        channels: list,
+        kernel_size: int,
+        dropout: float,
+        output_dim: int = 1,
     ):
         super().__init__()
 
@@ -76,7 +77,7 @@ class TCNModel(nn.Module):
                     in_channels,
                     out_channels,
                     kernel_size,
-                    dilation=2**i,
+                    dilation=2 ** i,
                     dropout=dropout,
                 )
             )
@@ -86,7 +87,12 @@ class TCNModel(nn.Module):
         self.head = nn.Linear(channels[-1], output_dim)
 
     def forward(self, x):
-        x = x.transpose(1, 2)
+
+        x = x.transpose(1, 2)  # (B,T,F) -> (B,F,T)
+
         x = self.network(x)
-        x = x[:, :, -1]
-        return self.head(x)
+
+        # FIX: global average pooling (critical for volatility forecasting)
+        x = torch.mean(x, dim=-1)
+
+        return self.head(x).squeeze(-1)
