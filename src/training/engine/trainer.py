@@ -8,14 +8,8 @@ logger = get_logger()
 
 
 class Trainer:
-    def __init__(
-        self,
-        model,
-        optimizer,
-        criterion,
-        device,
-        scheduler=None,
-    ):
+
+    def __init__(self, model, optimizer, criterion, device, scheduler=None):
         self.model = model.to(device)
         self.optimizer = optimizer
         self.criterion = criterion
@@ -25,38 +19,44 @@ class Trainer:
         logger.info(f"Trainer initialized on device={device}")
 
     # -----------------------------------------------------
-    # INPUT ROUTER (KEY FIX)
+    def _move_to_device(self, batch):
+        """
+        Safe recursive device transfer
+        """
+        moved = {}
+        for k, v in batch.items():
+            if torch.is_tensor(v):
+                moved[k] = v.to(self.device, non_blocking=True)
+            else:
+                moved[k] = v
+        return moved
+
     # -----------------------------------------------------
     def _forward(self, batch):
-        """
-        Strict routing for model types
-        """
 
-        # MULTI-TIMEFRAME MODELS
-        if "x_5m" in batch and "x_15m" in batch and "x_1h" in batch:
+        # MULTI-TIMEFRAME INPUT
+        if all(k in batch for k in ["x_5m", "x_15m", "x_1h"]):
 
-            # detect model type by signature
             try:
                 return self.model(
-                    batch["x_5m"].to(self.device),
-                    batch["x_15m"].to(self.device),
-                    batch["x_1h"].to(self.device),
+                    batch["x_5m"],
+                    batch["x_15m"],
+                    batch["x_1h"],
                 )
             except TypeError:
-                # fallback to single-input interpretation
-                return self.model(batch["x_5m"].to(self.device))
+                # fallback: single input model
+                return self.model(batch["x_5m"])
 
-        # SINGLE INPUT MODEL (LSTM fallback)
+        # SINGLE INPUT MODEL
         if "x" in batch:
-            return self.model(batch["x"].to(self.device))
+            return self.model(batch["x"])
 
-        # 🧠 NEW SAFE FALLBACK (IMPORTANT )
-        # if dataset is multi-input but model is single-input
-        return self.model(batch["x_5m"].to(self.device))
-    # -----------------------------------------------------
-    # TRAIN LOOP
+        # SAFETY FALLBACK
+        return self.model(batch["x_5m"])
+
     # -----------------------------------------------------
     def train_epoch(self, loader):
+
         self.model.train()
 
         total_loss = 0.0
@@ -64,10 +64,9 @@ class Trainer:
 
         for batch_idx, batch in enumerate(tqdm(loader, desc="Training")):
 
-            batch = {k: v for k, v in batch.items()}
+            batch = self._move_to_device(batch)
 
-            # unified target key (FIXED)
-            y = batch["y"].to(self.device)
+            y = batch["y"]
 
             self.optimizer.zero_grad()
 
@@ -88,15 +87,14 @@ class Trainer:
             self.optimizer.step()
 
             total_loss += loss.item()
-            total_grad_norm += grad_norm.item()
+            total_grad_norm += float(grad_norm)
 
-            # Debug first batch only
             if batch_idx == 0:
                 logger.info("Batch diagnostics (train)")
 
                 for k, v in batch.items():
                     if torch.is_tensor(v):
-                        logger.info(f"{k}: {v.shape}")
+                        logger.info(f"{k}: {tuple(v.shape)}")
 
                 logger.info(
                     f"target mean={y.mean().item():.6f}, std={y.std().item():.6f}"
@@ -111,19 +109,18 @@ class Trainer:
         )
 
     # -----------------------------------------------------
-    # VALIDATION LOOP
-    # -----------------------------------------------------
     @torch.no_grad()
     def validate(self, loader):
+
         self.model.eval()
 
         total_loss = 0.0
 
         for batch in loader:
 
-            batch = {k: v for k, v in batch.items()}
+            batch = self._move_to_device(batch)
 
-            y = batch["y"].to(self.device)
+            y = batch["y"]
 
             preds = self._forward(batch)
 
@@ -136,7 +133,10 @@ class Trainer:
         avg_loss = total_loss / len(loader)
 
         if self.scheduler is not None:
-            if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            if isinstance(
+                self.scheduler,
+                torch.optim.lr_scheduler.ReduceLROnPlateau,
+            ):
                 self.scheduler.step(avg_loss)
             else:
                 self.scheduler.step()
@@ -144,9 +144,8 @@ class Trainer:
         return avg_loss
 
     # -----------------------------------------------------
-    # CHECKPOINT
-    # -----------------------------------------------------
     def save_checkpoint(self, path, epoch, val_loss):
+
         Path(path).parent.mkdir(parents=True, exist_ok=True)
 
         torch.save(
