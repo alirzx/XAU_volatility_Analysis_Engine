@@ -1,85 +1,476 @@
+import argparse
+from pathlib import Path
+from typing import Dict, Any
+
+import numpy as np
+import torch
+from torch.utils.data import Dataset, DataLoader
+
 from src.evaluation.evaluator import evaluate_model
+from src.models.deep_learning.tcn_model import TCNModel
+from src.models.deep_learning.lstm_model import LSTMModel
+from src.models.deep_learning.multibranch_lstm import MultiBranchLSTM
+from src.utils.config import load_yaml
+from src.utils.logger import get_logger
 
 
-def main():
+logger = get_logger()
+
+
+# =========================================================
+# PROJECT PATHS
+# =========================================================
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+SEQUENCE_DIR = PROJECT_ROOT / "data" / "sequences"
+SPLIT_DIR = PROJECT_ROOT / "data" / "splits"
+MODEL_DIR = PROJECT_ROOT / "artifacts" / "models"
+
+
+# =========================================================
+# MODEL REGISTRY
+# =========================================================
+
+MODEL_REGISTRY: Dict[str, Dict[str, Any]] = {
+    "tcn": {
+        "config_path": PROJECT_ROOT / "src" / "models" / "tcn.yaml",
+        "checkpoint_path": MODEL_DIR / "tcn_best.pt",
+        "model_type": "single",
+        "class": TCNModel,
+    },
+    "lstm": {
+        "config_path": PROJECT_ROOT / "src" / "models" / "lstm.yaml",
+        "checkpoint_path": MODEL_DIR / "lstm_best.pt",
+        "model_type": "single",
+        "class": LSTMModel,
+    },
+    "multibranch_lstm": {
+        "config_path": PROJECT_ROOT / "src" / "models" / "multibranch_lstm.yaml",
+        "checkpoint_path": MODEL_DIR / "best_multibranch_lstm.pt",
+        "model_type": "multi",
+        "class": MultiBranchLSTM,
+    },
+}
+
+
+# =========================================================
+# DATASETS
+# =========================================================
+
+class SingleStreamEvalDataset(Dataset):
     """
-    Entry point for evaluation stage.
-    This file is intentionally minimal so it can be called via:
-
-    python -m src.evaluation.run_evaluation
+    Evaluation dataset for single-input models:
+    - TCN
+    - LSTM
+    - future GRU
+    - future Transformer
     """
 
-    # You must adapt this import to your real training artifacts
-    # (model + dataloader loading logic should already exist elsewhere)
+    def __init__(
+        self,
+        x: np.ndarray,
+        y: np.ndarray,
+    ):
+        if len(x) != len(y):
+            raise ValueError(
+                f"Length mismatch | x={len(x)} | y={len(y)}"
+            )
 
-    from src.training.engine.trainer import Trainer
-    from src.models.deep_learning.tcn_model import TCNModel
-    from torch.utils.data import DataLoader
-    import torch
-    import numpy as np
-    from pathlib import Path
+        self.x = torch.as_tensor(
+            x,
+            dtype=torch.float32,
+        )
 
-    # -------------------------------------------------
-    # Load model config (reuse same as training)
-    # -------------------------------------------------
-    import yaml
+        self.y = torch.as_tensor(
+            y,
+            dtype=torch.float32,
+        )
 
-    config_path = Path("src/models/tcn.yaml")
+    def __len__(self):
+        return len(self.y)
 
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
+    def __getitem__(self, idx):
+        return {
+            "x": self.x[idx],
+            "y": self.y[idx],
+        }
 
-    model_cfg = config["model"]
 
-    # -------------------------------------------------
-    # Dummy/replace: load model checkpoint
-    # -------------------------------------------------
-    model = TCNModel(
-        input_dim=model_cfg["input_dim"],
-        channels=model_cfg["channels"],
-        kernel_size=model_cfg["kernel_size"],
-        dropout=model_cfg["dropout"],
-        output_dim=model_cfg["output_dim"],
+class MultiTimeframeEvalDataset(Dataset):
+    """
+    Evaluation dataset for multi-timeframe models:
+    - MultiBranchLSTM
+    - future MultiBranchTCN
+    - future MultiBranchGRU
+    - future MultiBranchTransformer
+    """
+
+    def __init__(
+        self,
+        x_5m: np.ndarray,
+        x_15m: np.ndarray,
+        x_1h: np.ndarray,
+        y: np.ndarray,
+    ):
+        n = len(y)
+
+        if not (
+            len(x_5m) == len(x_15m) == len(x_1h) == n
+        ):
+            raise ValueError(
+                "Length mismatch in multi-timeframe evaluation data | "
+                f"x_5m={len(x_5m)} | "
+                f"x_15m={len(x_15m)} | "
+                f"x_1h={len(x_1h)} | "
+                f"y={n}"
+            )
+
+        self.x_5m = torch.as_tensor(
+            x_5m,
+            dtype=torch.float32,
+        )
+
+        self.x_15m = torch.as_tensor(
+            x_15m,
+            dtype=torch.float32,
+        )
+
+        self.x_1h = torch.as_tensor(
+            x_1h,
+            dtype=torch.float32,
+        )
+
+        self.y = torch.as_tensor(
+            y,
+            dtype=torch.float32,
+        )
+
+    def __len__(self):
+        return len(self.y)
+
+    def __getitem__(self, idx):
+        return {
+            "x_5m": self.x_5m[idx],
+            "x_15m": self.x_15m[idx],
+            "x_1h": self.x_1h[idx],
+            "y": self.y[idx],
+        }
+
+
+# =========================================================
+# HELPERS
+# =========================================================
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Evaluate trained volatility forecasting models."
     )
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    parser.add_argument(
+        "--model-name",
+        type=str,
+        default="tcn",
+        choices=list(MODEL_REGISTRY.keys()),
+        help="Model name to evaluate.",
+    )
+
+    parser.add_argument(
+        "--split",
+        type=str,
+        default="validation",
+        choices=["train", "validation", "val", "test"],
+        help="Dataset split to evaluate.",
+    )
+
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=256,
+        help="Evaluation batch size.",
+    )
+
+    return parser.parse_args()
+
+
+def normalize_split_name(split: str) -> str:
+    split = split.lower().strip()
+
+    if split == "val":
+        return "validation"
+
+    return split
+
+
+def get_split_indices(split: str) -> np.ndarray:
+    split = normalize_split_name(split)
+
+    if split == "train":
+        path = SPLIT_DIR / "train_idx.npy"
+    elif split == "validation":
+        path = SPLIT_DIR / "val_idx.npy"
+    elif split == "test":
+        path = SPLIT_DIR / "test_idx.npy"
+    else:
+        raise ValueError(f"Unsupported split: {split}")
+
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Split index file not found: {path}"
+        )
+
+    indices = np.load(path)
+
+    logger.info(
+        f"Loaded split indices | split={split} | "
+        f"samples={len(indices):,} | path={path}"
+    )
+
+    return indices
+
+
+def load_checkpoint(
+    model: torch.nn.Module,
+    checkpoint_path: Path,
+    device: str,
+) -> torch.nn.Module:
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(
+            f"Checkpoint not found: {checkpoint_path}"
+        )
+
+    logger.info(f"Loading checkpoint: {checkpoint_path}")
+
+    checkpoint = torch.load(
+        checkpoint_path,
+        map_location=device,
+    )
+
+    if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
+        state_dict = checkpoint["model_state_dict"]
+        epoch = checkpoint.get("epoch", None)
+        val_loss = checkpoint.get("val_loss", None)
+
+        logger.info(
+            f"Checkpoint metadata | epoch={epoch} | val_loss={val_loss}"
+        )
+
+    elif isinstance(checkpoint, dict):
+        # Fallback for direct state_dict checkpoints
+        state_dict = checkpoint
+        logger.warning(
+            "Checkpoint does not contain 'model_state_dict'. "
+            "Treating checkpoint as raw state_dict."
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported checkpoint format: {type(checkpoint)}"
+        )
+
+    model.load_state_dict(state_dict)
     model.to(device)
+    model.eval()
 
-    # -------------------------------------------------
-    # Load evaluation dataset
-    # -------------------------------------------------
-    x = np.load("data/sequences/x_5m.npy")
-    y = np.load("data/sequences/y.npy")
+    logger.info("Checkpoint loaded successfully")
 
-    val_idx = np.load("data/splits/val_idx.npy")
+    return model
 
-    from torch.utils.data import Dataset
 
-    class EvalDataset(Dataset):
-        def __init__(self, x, y):
-            self.x = torch.tensor(x, dtype=torch.float32)
-            self.y = torch.tensor(y, dtype=torch.float32)
+def build_model(
+    model_name: str,
+    config: Dict[str, Any],
+) -> torch.nn.Module:
+    model_cfg = config["model"]
 
-        def __len__(self):
-            return len(self.y)
+    if model_name == "tcn":
+        return TCNModel(
+            input_dim=model_cfg["input_dim"],
+            channels=model_cfg["channels"],
+            kernel_size=model_cfg["kernel_size"],
+            dropout=model_cfg["dropout"],
+            output_dim=model_cfg.get("output_dim", 1),
+        )
 
-        def __getitem__(self, idx):
-            return {"x": self.x[idx], "y": self.y[idx]}
+    if model_name == "lstm":
+        return LSTMModel(
+            input_dim=model_cfg["input_dim"],
+            hidden_dim=model_cfg["hidden_dim"],
+            num_layers=model_cfg["num_layers"],
+            dropout=model_cfg["dropout"],
+            output_dim=model_cfg.get("output_dim", 1),
+        )
 
-    dataset = EvalDataset(x[val_idx], y[val_idx])
+    if model_name == "multibranch_lstm":
+        return MultiBranchLSTM(
+            input_dim=model_cfg["input_dim"],
+            hidden_dim=model_cfg["hidden_dim"],
+            fusion_dim=model_cfg["fusion_dim"],
+            dropout=model_cfg["dropout"],
+        )
 
-    loader = DataLoader(dataset, batch_size=256, shuffle=False)
+    raise ValueError(f"Unsupported model: {model_name}")
 
-    # -------------------------------------------------
-    # RUN EVALUATION PIPELINE
-    # -------------------------------------------------
+
+def load_sequence_array(name: str) -> np.ndarray:
+    path = SEQUENCE_DIR / name
+
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Sequence file not found: {path}"
+        )
+
+    arr = np.load(path)
+
+    logger.info(
+        f"Loaded sequence array | {name} | "
+        f"shape={arr.shape} | path={path}"
+    )
+
+    return arr
+
+
+def build_eval_loader(
+    model_name: str,
+    model_type: str,
+    split_indices: np.ndarray,
+    batch_size: int,
+) -> DataLoader:
+    y = load_sequence_array("y.npy")
+
+    if model_type == "single":
+        x_5m = load_sequence_array("x_5m.npy")
+
+        dataset = SingleStreamEvalDataset(
+            x=x_5m[split_indices],
+            y=y[split_indices],
+        )
+
+    elif model_type == "multi":
+        x_5m = load_sequence_array("x_5m.npy")
+        x_15m = load_sequence_array("x_15m.npy")
+        x_1h = load_sequence_array("x_1h.npy")
+
+        dataset = MultiTimeframeEvalDataset(
+            x_5m=x_5m[split_indices],
+            x_15m=x_15m[split_indices],
+            x_1h=x_1h[split_indices],
+            y=y[split_indices],
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported model_type={model_type} for model={model_name}"
+        )
+
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=0,
+        pin_memory=torch.cuda.is_available(),
+    )
+
+    logger.info(
+        f"Evaluation DataLoader ready | "
+        f"model={model_name} | "
+        f"type={model_type} | "
+        f"samples={len(dataset):,} | "
+        f"batch_size={batch_size}"
+    )
+
+    return loader
+
+
+# =========================================================
+# MAIN
+# =========================================================
+
+def main():
+    args = parse_args()
+
+    model_name = args.model_name.lower()
+    split = normalize_split_name(args.split)
+
+    if model_name not in MODEL_REGISTRY:
+        raise ValueError(
+            f"Unknown model_name={model_name}. "
+            f"Available: {list(MODEL_REGISTRY.keys())}"
+        )
+
+    registry_item = MODEL_REGISTRY[model_name]
+
+    logger.info("=" * 80)
+    logger.info("Evaluation Entry Point")
+    logger.info("=" * 80)
+    logger.info(f"Model name : {model_name}")
+    logger.info(f"Split      : {split}")
+    logger.info(f"Project    : {PROJECT_ROOT}")
+    logger.info("=" * 80)
+
+    config_path = registry_item["config_path"]
+    checkpoint_path = registry_item["checkpoint_path"]
+    model_type = registry_item["model_type"]
+
+    if not config_path.exists():
+        raise FileNotFoundError(
+            f"Model config not found: {config_path}"
+        )
+
+    config = load_yaml(str(config_path))
+
+    device = (
+        "cuda"
+        if torch.cuda.is_available()
+        else "cpu"
+    )
+
+    logger.info(f"Using device: {device}")
+
+    model = build_model(
+        model_name=model_name,
+        config=config,
+    )
+
+    total_params = sum(
+        p.numel()
+        for p in model.parameters()
+    )
+
+    logger.info(
+        f"Initialized model | "
+        f"name={model_name} | "
+        f"params={total_params:,}"
+    )
+
+    model = load_checkpoint(
+        model=model,
+        checkpoint_path=checkpoint_path,
+        device=device,
+    )
+
+    split_indices = get_split_indices(split)
+
+    loader = build_eval_loader(
+        model_name=model_name,
+        model_type=model_type,
+        split_indices=split_indices,
+        batch_size=args.batch_size,
+    )
+
     evaluate_model(
         model=model,
         loader=loader,
         device=device,
-        model_name="tcn",
-        split="validation",
+        model_name=model_name,
+        split=split,
     )
+
+    logger.info("=" * 80)
+    logger.info(
+        f"Evaluation completed | model={model_name} | split={split}"
+    )
+    logger.info("=" * 80)
 
 
 if __name__ == "__main__":
