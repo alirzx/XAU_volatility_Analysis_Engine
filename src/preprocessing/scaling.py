@@ -9,12 +9,6 @@ logger = get_logger()
 
 
 class LeakageSafeScaler:
-    """
-    Strict leakage-safe scaler:
-    - Fit ONLY on training data
-    - Transform shared across all splits
-    - Prevent accidental refitting
-    """
 
     def __init__(self):
         self.scaler = RobustScaler()
@@ -23,13 +17,12 @@ class LeakageSafeScaler:
     def fit(self, x_train: np.ndarray):
 
         if self._is_fitted:
-            raise RuntimeError("Scaler already fitted. Preventing leakage.")
+            logger.warning("Scaler already fitted - skipping refit")
+            return
 
         x_train = self._ensure_2d(x_train)
 
-        logger.info(
-            f"[SCALER] Fitting on shape={x_train.shape}"
-        )
+        logger.info(f"[SCALER] Fit shape: {x_train.shape}")
 
         self.scaler.fit(x_train)
         self._is_fitted = True
@@ -37,56 +30,27 @@ class LeakageSafeScaler:
     def transform(self, x: np.ndarray):
 
         if not self._is_fitted:
-            raise RuntimeError("Scaler must be fitted before transform.")
+            raise RuntimeError("Scaler not fitted")
 
         x = self._ensure_2d(x)
         return self.scaler.transform(x)
 
-    def fit_transform(self, x_train: np.ndarray):
-
-        x_train = self._ensure_2d(x_train)
-
-        logger.info(
-            f"[SCALER] Fit-Transform on shape={x_train.shape}"
-        )
-
+    def fit_transform(self, x: np.ndarray):
+        x = self._ensure_2d(x)
         self._is_fitted = True
-        return self.scaler.fit_transform(x_train)
+        return self.scaler.fit_transform(x)
 
     def save(self, path: str):
-
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-
-        logger.info(f"[SCALER] Saving to {path}")
-
-        joblib.dump(
-            {
-                "scaler": self.scaler,
-                "is_fitted": self._is_fitted,
-            },
-            path,
-        )
-
-    @classmethod
-    def load(cls, path: str):
-
-        instance = cls()
-        payload = joblib.load(path)
-
-        instance.scaler = payload["scaler"]
-        instance._is_fitted = payload.get("is_fitted", True)
-
-        return instance
+        joblib.dump(self, path)
 
     @staticmethod
-    def _ensure_2d(x: np.ndarray):
+    def load(path: str):
+        return joblib.load(path)
 
+    @staticmethod
+    def _ensure_2d(x):
         if x.ndim == 3:
-            # (batch, seq, features) -> flatten time dimension
             b, t, f = x.shape
             return x.reshape(b * t, f)
-
-        if x.ndim == 2:
-            return x
-
-        raise ValueError(f"Unsupported shape: {x.shape}")
+        return x
