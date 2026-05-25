@@ -6,6 +6,9 @@ import pandas as pd
 from loguru import logger
 
 
+# =========================================================
+# METRICS SAVING
+# =========================================================
 def save_metrics(metrics, output_dir):
 
     output_dir = Path(output_dir)
@@ -19,11 +22,10 @@ def save_metrics(metrics, output_dir):
     return metrics_path
 
 
-def save_predictions(
-    predictions,
-    targets,
-    output_dir,
-):
+# =========================================================
+# PREDICTIONS
+# =========================================================
+def save_predictions(predictions, targets, output_dir):
 
     output_dir = Path(output_dir)
 
@@ -33,17 +35,15 @@ def save_predictions(
     })
 
     path = output_dir / "predictions.csv"
-
     df.to_csv(path, index=False)
 
     return path
 
 
-def save_residuals(
-    predictions,
-    targets,
-    output_dir,
-):
+# =========================================================
+# RESIDUALS
+# =========================================================
+def save_residuals(predictions, targets, output_dir):
 
     output_dir = Path(output_dir)
 
@@ -56,38 +56,34 @@ def save_residuals(
     })
 
     path = output_dir / "residuals.csv"
-
     df.to_csv(path, index=False)
 
     return path
 
 
-def save_diagnostics(
-    metrics,
-    output_dir,
-):
+# =========================================================
+# DIAGNOSTICS (FIXED SAFETY CONTRACT)
+# =========================================================
+def save_diagnostics(metrics, output_dir):
+
+    def safe_get(key, default=0.0):
+        return metrics.get(key, default)
 
     diagnostics = {
-        "prediction_mean":
-            metrics["prediction_distribution"]["mean"],
+        "prediction_mean": metrics["prediction_distribution"]["mean"],
+        "prediction_std": metrics["prediction_distribution"]["std"],
 
-        "prediction_std":
-            metrics["prediction_distribution"]["std"],
+        "target_mean": metrics["target_distribution"]["mean"],
+        "target_std": metrics["target_distribution"]["std"],
 
-        "target_mean":
-            metrics["target_distribution"]["mean"],
+        "residual_std": safe_get("residual_std"),
+        "bias": safe_get("bias"),
 
-        "target_std":
-            metrics["target_distribution"]["std"],
-
-        "residual_std":
-            metrics["residual_std"],
-
-        "bias":
-            metrics["bias"],
-
-        "direction_accuracy":
-            metrics["direction_accuracy"],
+        # FIX: support BOTH naming conventions
+        "direction_accuracy": safe_get(
+            "direction_accuracy",
+            safe_get("volatility_direction_accuracy", 0.0)
+        ),
     }
 
     path = Path(output_dir) / "diagnostics.json"
@@ -98,6 +94,9 @@ def save_diagnostics(
     return path
 
 
+# =========================================================
+# SUMMARY (FIXED BACKWARD COMPATIBILITY)
+# =========================================================
 def save_summary(
     metrics,
     output_dir,
@@ -135,9 +134,10 @@ Target Mean     : {metrics['target_distribution']['mean']:.6f}
 Target Std      : {metrics['target_distribution']['std']:.6f}
 
 ----------------------------------------
-Directional Forecasting
+Vol accuracy
 ----------------------------------------
-Direction Acc   : {metrics['direction_accuracy']:.6f}
+Vol Dir Acc     : {metrics.get('volatility_direction_accuracy', metrics.get('direction_accuracy', 0.0)):.6f}
+Spearman Corr   : {metrics['spearman_correlation']:.6f}
 
 ----------------------------------------
 Artifacts Saved
