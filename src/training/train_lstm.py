@@ -140,7 +140,7 @@ def main():
         batch_size=train_cfg["batch_size"],
         shuffle=True,
         num_workers=train_cfg["num_workers"],
-        pin_memory=True,
+        pin_memory=False,
     )
 
     val_loader = DataLoader(
@@ -148,7 +148,7 @@ def main():
         batch_size=train_cfg["batch_size"],
         shuffle=False,
         num_workers=train_cfg["num_workers"],
-        pin_memory=True,
+        pin_memory=False,
     )
 
     # -----------------------------------------------------

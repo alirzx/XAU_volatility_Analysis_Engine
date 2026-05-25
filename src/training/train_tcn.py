@@ -237,7 +237,7 @@ def main():
         batch_size=TRAIN_CONFIG["batch_size"],
         shuffle=True,
         num_workers=TRAIN_CONFIG["num_workers"],
-        pin_memory=True,
+        pin_memory=False,
     )
 
     val_loader = DataLoader(
@@ -245,7 +245,7 @@ def main():
         batch_size=TRAIN_CONFIG["batch_size"],
         shuffle=False,
         num_workers=TRAIN_CONFIG["num_workers"],
-        pin_memory=True,
+        pin_memory=False,
     )
 
     logger.info("Initialized dataloaders")
