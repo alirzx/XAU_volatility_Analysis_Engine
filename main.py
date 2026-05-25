@@ -72,14 +72,14 @@ def main():
             "name": "lstm",
             "module": "src.training.train_lstm",
         },
-        # {
-        #     "name": "multibranch_lstm",
-        #     "module": "src.training.train_multibranch_lstm",
-        # },
-        # {
-        #     "name": "tcn",
-        #     "module": "src.training.train_tcn",
-        # },
+        {
+            "name": "multibranch_lstm",
+            "module": "src.training.train_multibranch_lstm",
+        },
+        {
+            "name": "tcn",
+            "module": "src.training.train_tcn",
+        },
     ]
 
     for model in models:
