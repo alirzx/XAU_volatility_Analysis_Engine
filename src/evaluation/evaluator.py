@@ -27,9 +27,11 @@ def evaluate_model(
     model,
     loader,
     device="cpu",
-    model_name="tcn",
+    model_name=None,
     split="validation",
 ):
+    if model_name is None:
+        model_name = model.__class__.__name__.lower()
 
     output_dir = (
         Path("artifacts")
