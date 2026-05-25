@@ -1,5 +1,4 @@
 from pathlib import Path
-
 import pandas as pd
 
 from src.data.loader.csv_loader import XAUCsvLoader
@@ -17,7 +16,6 @@ from src.utils.config import load_yaml
 from src.utils.logger import get_logger
 
 logger = get_logger()
-
 
 TIMEFRAME_TO_FREQ = {
     "1m": "1min",
@@ -50,15 +48,12 @@ class FeaturePipeline:
         file_name = self.data_config["csv_mapping"][timeframe]
         df = self.loader.load_csv(file_name)
 
-        logger.info(f"Raw shape: {df.shape}")
-
         # ---------------- CLEANING ----------------
         df = MarketDataCleaner.standardize_columns(df)
         df = MarketDataCleaner.parse_datetime(df)
         df = MarketDataCleaner.remove_duplicates(df)
         df = MarketDataCleaner.enforce_numeric(df)
-
-        MarketDataCleaner.validate_market_structure(df)
+        df = MarketDataCleaner.validate_market_structure(df)
 
         logger.info(f"After cleaning: {df.shape}")
 
@@ -83,29 +78,33 @@ class FeaturePipeline:
         for p in self.feature_config["momentum"]["return_windows"]:
             df[f"ret_{p}"] = ReturnFeatures.pct_return(df, p)
 
-        # ---------------- TARGET (SINGLE CANONICAL) ----------------
+        # ---------------- TARGET ----------------
         horizon = self.feature_config["targets"]["future_horizons"][0]
 
-        df["target"] = VolatilityTargets.log_relative_future_volatility(
+        y = VolatilityTargets.relative_future_volatility(
             returns=returns,
             horizon=horizon,
         )
 
-        # ---------------- FINAL CLEAN ----------------
+        df["y"] = y.astype("float32")
+
+        # IMPORTANT: remove unstable tail
+        df = df.iloc[:-horizon].copy()
+
+        # ---------------- CLEAN ----------------
         df = df.replace([float("inf"), -float("inf")], pd.NA)
         df = df.dropna()
 
         logger.info(f"Final dataset shape: {df.shape}")
-        logger.info(f"Target stats: mean={df['target'].mean():.6f}, std={df['target'].std():.6f}")
 
         # ---------------- SAVE ----------------
         save_dir = self.feature_dir / timeframe
         save_dir.mkdir(parents=True, exist_ok=True)
 
-        save_path = save_dir / f"features_{timeframe}.parquet"
-        df.to_parquet(save_path)
+        df.to_parquet(save_dir / f"features_{timeframe}.parquet")
 
-        logger.info(f"Saved: {save_path}")
+        logger.info(f"Saved features: {timeframe}")
+
 
     def run(self):
         for tf in ["5m", "15m", "1h", "4h"]:
