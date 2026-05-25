@@ -21,7 +21,7 @@ class EarlyStopping:
         mode: str = "min",
         min_delta: float = 0.0,
         verbose: bool = True,
-        logger=None,   # accept legacy argument safely
+        logger=None,
     ):
 
         if mode not in ["min", "max"]:
@@ -32,18 +32,17 @@ class EarlyStopping:
         self.min_delta = min_delta
         self.verbose = verbose
 
-        # use provided logger or fallback to loguru
         self.logger = logger if logger is not None else default_logger
 
         self.best_score = float("inf") if mode == "min" else -float("inf")
         self.counter = 0
 
-    def _is_improvement(self, current_score: float) -> bool:
+    def _is_improvement(self, score: float) -> bool:
 
         if self.mode == "min":
-            return current_score < (self.best_score - self.min_delta)
+            return score < (self.best_score - self.min_delta)
 
-        return current_score > (self.best_score + self.min_delta)
+        return score > (self.best_score + self.min_delta)
 
     def step(
         self,
@@ -55,21 +54,13 @@ class EarlyStopping:
 
         improved = self._is_improvement(current_score)
 
-        # -------------------------------------------------
-        # IMPROVED
-        # -------------------------------------------------
-
         if improved:
 
             self.best_score = current_score
             self.counter = 0
 
-            if trainer is not None and checkpoint_path is not None:
-
-                Path(checkpoint_path).parent.mkdir(
-                    parents=True,
-                    exist_ok=True,
-                )
+            if trainer and checkpoint_path:
+                Path(checkpoint_path).parent.mkdir(parents=True, exist_ok=True)
 
                 trainer.save_checkpoint(
                     path=str(checkpoint_path),
@@ -78,35 +69,22 @@ class EarlyStopping:
                 )
 
             if self.verbose:
-
                 self.logger.info(
-                    f"New best model saved | "
-                    f"val_loss={current_score:.6f}"
+                    f"New best model saved | val={current_score:.6f}"
                 )
-
-        # -------------------------------------------------
-        # NO IMPROVEMENT
-        # -------------------------------------------------
 
         else:
 
             self.counter += 1
 
             if self.verbose:
-
                 self.logger.warning(
-                    f"No improvement | "
-                    f"early_stop_counter={self.counter}/{self.patience}"
+                    f"No improvement | patience={self.counter}/{self.patience}"
                 )
-
-        # -------------------------------------------------
-        # SHOULD STOP
-        # -------------------------------------------------
 
         should_stop = self.counter >= self.patience
 
         if should_stop and self.verbose:
-
             self.logger.warning("Early stopping triggered")
 
         return EarlyStoppingResult(

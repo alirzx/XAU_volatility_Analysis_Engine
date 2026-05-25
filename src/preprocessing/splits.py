@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-
 import numpy as np
 import pandas as pd
 
@@ -18,52 +17,20 @@ class SplitResult:
 class ChronologicalSplitter:
 
     @staticmethod
-    def validate_time_series(df: pd.DataFrame):
+    def split(df: pd.DataFrame, train_ratio=0.7, validation_ratio=0.15):
 
         if not isinstance(df.index, pd.DatetimeIndex):
             raise TypeError("Index must be DatetimeIndex")
-
-        if not df.index.is_monotonic_increasing:
-            raise ValueError("Time index must be sorted")
-
-    @staticmethod
-    def split(
-        df: pd.DataFrame,
-        train_ratio: float = 0.7,
-        validation_ratio: float = 0.15,
-    ) -> SplitResult:
-
-        ChronologicalSplitter.validate_time_series(df)
 
         n = len(df)
 
         train_end = int(n * train_ratio)
         val_end = train_end + int(n * validation_ratio)
 
-        train = df.iloc[:train_end].copy()
-        validation = df.iloc[train_end:val_end].copy()
-        test = df.iloc[val_end:].copy()
-
-        logger.info(
-            "========== SPLIT REPORT =========="
-        )
-        logger.info(f"Total samples: {n}")
-        logger.info(f"Train: {len(train)} ({train_ratio:.2f})")
-        logger.info(f"Val: {len(validation)} ({validation_ratio:.2f})")
-        logger.info(f"Test: {len(test)}")
-        logger.info(
-            f"Train range: {train.index.min()} → {train.index.max()}"
-        )
-        logger.info(
-            f"Val range:   {validation.index.min()} → {validation.index.max()}"
-        )
-        logger.info(
-            f"Test range:  {test.index.min()} → {test.index.max()}"
-        )
-        logger.info("===================================")
+        logger.info(f"Split sizes | train={train_end} val={val_end-train_end} test={n-val_end}")
 
         return SplitResult(
-            train=train,
-            validation=validation,
-            test=test,
+            train=df.iloc[:train_end].copy(),
+            validation=df.iloc[train_end:val_end].copy(),
+            test=df.iloc[val_end:].copy(),
         )
