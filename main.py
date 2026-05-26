@@ -68,10 +68,10 @@ def main():
     # MODEL TRAINING + EVALUATION
     # -------------------------------------------------
     models = [
-        # {
-        #     "name": "lstm",
-        #     "module": "src.training.train_lstm",
-        # },
+        {
+            "name": "lstm",
+            "module": "src.training.train_lstm",
+        },
         {
             "name": "multibranch_lstm",
             "module": "src.training.train_multibranch_lstm",

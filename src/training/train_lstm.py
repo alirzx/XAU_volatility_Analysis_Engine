@@ -1,5 +1,8 @@
 from pathlib import Path
 import random
+import os
+import sys
+import gc
 
 import numpy as np
 import torch
@@ -29,6 +32,9 @@ def set_seed(seed: int):
     np.random.seed(seed)
 
     torch.manual_seed(seed)
+    
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
@@ -87,6 +93,20 @@ def load_splits():
 
     return train_idx, val_idx
 
+
+def safe_shutdown():
+    try:
+        logger.info("Cleaning up LSTM training resources")
+
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+
+        gc.collect()
+
+    except Exception as e:
+        logger.warning(f"Safe shutdown warning: {e}")
 
 # =========================================================
 # MAIN
@@ -257,5 +277,20 @@ def main():
 
     logger.info("LSTM training completed successfully")
 
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+        safe_shutdown()
+
+        # Windows/PyTorch CUDA native teardown workaround.
+        # Training already completed and checkpoint is already saved.
+        if os.name == "nt":
+            os._exit(0)
+
+        sys.exit(0)
+
+    except Exception:
+        logger.exception("LSTM training failed")
+        safe_shutdown()
+        sys.exit(1)
