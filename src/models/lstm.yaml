@@ -8,16 +8,16 @@ model:
 training:
   seed: 42
 
-  device: cuda #it should change to cpu and re train again !
+  device: cpu #it should change to cpu and re train again !
 
   batch_size: 128
-  num_workers: 4
+  num_workers: 0
 
   learning_rate: 0.0004
   weight_decay: 0.0003
 
   epochs: 150
-  patience: 7
+  patience: 1
 
   optimizer: adamw
   loss: huber
