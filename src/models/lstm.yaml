@@ -17,7 +17,7 @@ training:
   weight_decay: 0.0003
 
   epochs: 150
-  patience: 1
+  patience: 7
 
   optimizer: adamw
   loss: huber
