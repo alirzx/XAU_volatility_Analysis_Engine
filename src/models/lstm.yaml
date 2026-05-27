@@ -1,5 +1,5 @@
 model:
-  input_dim: 20
+  input_dim: 19
   hidden_dim: 128
   num_layers: 2
   dropout: 0.35
@@ -8,7 +8,7 @@ model:
 training:
   seed: 42
 
-  device: cpu #it should change to cpu and re train again !
+  device: cuda #it should change to cpu and re train again !
 
   batch_size: 128
   num_workers: 0

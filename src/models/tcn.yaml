@@ -1,5 +1,5 @@
 model:
-  input_dim: 20
+  input_dim: 19
 
   channels:
     - 64

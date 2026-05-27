@@ -20,7 +20,7 @@ class LeakageSafeScaler:
             logger.warning("Scaler already fitted - skipping refit")
             return
 
-        x_train = self._ensure_2d(x_train)
+        x_train = self._flatten(x_train)
 
         logger.info(f"[SCALER] Fit shape: {x_train.shape}")
 
@@ -32,13 +32,17 @@ class LeakageSafeScaler:
         if not self._is_fitted:
             raise RuntimeError("Scaler not fitted")
 
-        x = self._ensure_2d(x)
-        return self.scaler.transform(x)
+        original_shape = x.shape
+        x = self._flatten(x)
+        transformed = self.scaler.transform(x)
+        return transformed.reshape(original_shape)
 
     def fit_transform(self, x: np.ndarray):
-        x = self._ensure_2d(x)
+        original_shape = x.shape
+        x = self._flatten(x)
         self._is_fitted = True
-        return self.scaler.fit_transform(x)
+        transformed = self.scaler.fit_transform(x)
+        return transformed.reshape(original_shape)
 
     def save(self, path: str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -49,7 +53,7 @@ class LeakageSafeScaler:
         return joblib.load(path)
 
     @staticmethod
-    def _ensure_2d(x):
+    def _flatten(x):
         if x.ndim == 3:
             b, t, f = x.shape
             return x.reshape(b * t, f)

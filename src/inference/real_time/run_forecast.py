@@ -1,32 +1,29 @@
 from pathlib import Path
-import joblib
+from typing import Optional
+
 import numpy as np
-import torch
+
+from src.inference.predict import ModelService
+from src.utils.logger import get_logger
+
+
+logger = get_logger()
 
 
 class RollingForecaster:
-    def __init__(self, model, scaler, device):
-        self.model = model.to(device)
-        self.scaler = scaler
-        self.device = device
+    def __init__(
+        self,
+        bundle_dir: str | Path = "artifacts/model_bundles/tcn",
+        device: Optional[str] = None,
+    ):
+        self.service = ModelService(bundle_dir=bundle_dir, device=device)
 
-    @torch.no_grad()
     def predict(self, sequence: np.ndarray):
+        response = self.service.predict_from_sequence(sequence)
 
-        self.model.eval()
+        logger.info(
+            "Rolling forecast completed | "
+            f"prediction={response['prediction']:.6f}"
+        )
 
-        # (T, F) → flatten scaling safety
-        orig_shape = sequence.shape
-        flat = sequence.reshape(-1, orig_shape[-1])
-
-        scaled = self.scaler.transform(flat)
-        scaled = scaled.reshape(orig_shape)
-
-        tensor = torch.tensor(
-            scaled,
-            dtype=torch.float32,
-        ).unsqueeze(0).to(self.device)
-
-        pred = self.model(tensor)
-
-        return pred.detach().cpu().numpy().reshape(-1)[0]
+        return response

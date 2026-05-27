@@ -24,7 +24,7 @@ class GapAnalyzer:
         frequency: str,
     ) -> GapAnalysisResult:
 
-        if df.empty:
+        if len(df) == 0:
 
             logger.warning(
                 "Gap analysis received empty dataframe"
