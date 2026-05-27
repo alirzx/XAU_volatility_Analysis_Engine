@@ -1,457 +1,395 @@
-# XAUUSD Volatility Forecasting System
+# XAUUSD Volatility Forecasting Engine
 
-A production-oriented, multi-timeframe machine learning pipeline for forecasting **realized volatility of XAUUSD (Gold/USD)** using leakage-safe, causal, and modular financial time-series architecture.
+Production-oriented research and inference system for forecasting **future realized volatility of XAUUSD** with leakage-safe multi-timeframe data pipelines, deep sequence models, a FastAPI inference service, and a Streamlit dashboard.
 
-This module is part of a larger research and trading system designed for:
+The current production default model is:
 
-- multi-task market intelligence (regime, direction, volatility, uncertainty)
-- hierarchical time-series modeling
-- SSL-based latent market representation learning
-- eventual integration into a unified “Line B” trading intelligence architecture
+```text
+bidirectional_multibranch_lstm
+```
 
----
-
-# 1. Project Vision
-
-Financial markets are not stationary supervised learning problems. They are **dynamic, regime-switching stochastic systems** with strong temporal dependencies, nonlinear volatility clustering, and multi-scale structure.
-
-This project reframes volatility forecasting from a simple regression task into a **causal, multi-timeframe representation learning system**.
-
-The core objective is:
-
-> Forecast future realized volatility of XAUUSD in a leakage-safe, multi-resolution, and model-agnostic way that supports deep learning evolution (LSTM → GRU → TCN → Transformer → SSL).
-
-Rather than building a single model, the system builds a **research-grade infrastructure** capable of supporting many models and future extensions without redesign.
+It consumes synchronized 5m, 15m, and 1h feature windows and predicts relative future realized volatility over the next 4 hours.
 
 ---
 
-# 2. What This System Solves
+## System Workflow
 
-This module addresses key problems that typically break financial ML systems:
-
-- data leakage from naive time splitting
-- inconsistent multi-timeframe alignment
-- non-reproducible feature engineering pipelines
-- lack of causal structure in preprocessing
-- inability to scale to deep sequence models
-- brittle research notebooks that cannot evolve into production systems
-
-Instead, this system introduces:
-
-- strict chronological data handling
-- modular feature pipelines
-- per-timeframe feature isolation
-- walk-forward training compatibility
-- unified sequence builder for deep learning
-- scalable architecture for multi-task learning expansion
+```text
+Raw OHLCV CSVs
+    |
+    v
+Cleaning + validation + gap analysis
+    |
+    v
+Feature engineering
+    - log returns
+    - realized volatility
+    - rolling std
+    - Parkinson volatility
+    - return momentum
+    |
+    v
+Target engineering
+    y = log(future_RV) - log(current_RV)
+    |
+    v
+Causal sequence builder
+    x_5m  -> 64 x 19
+    x_15m -> 32 x 19
+    x_1h  -> 16 x 19
+    |
+    v
+Chronological splits
+    train / validation / test
+    |
+    v
+Model training
+    LSTM, GRU, TCN, Transformer,
+    MultiBranch LSTM, Bidirectional MultiBranch LSTM
+    |
+    v
+Evaluation + diagnostics + plots
+    |
+    v
+Model bundle export
+    checkpoint + scaler + config + feature contract
+    |
+    v
+FastAPI inference service
+    |
+    v
+Streamlit dashboard
+```
 
 ---
-## Future Realized Volatility Target
 
-The core prediction objective of the framework is **future realized volatility forecasting** over a forward horizon \( H \).
+## Target Definition
 
-Future realized volatility is defined as:
+The model predicts log-relative future realized volatility:
 
-$$
-RV_{t,H} =
-\sqrt{
-\sum_{i=1}^{H}
-r_{t+i}^{2}
-}
-$$
+```text
+y_t = log(future_RV_t,H + eps) - log(current_RV_t + eps)
+```
 
 where:
 
-- \( r_{t+i} \) denotes the future log return at timestep \( t+i \)
-- \( H \) is the forecasting horizon
-- \( RV_{t,H} \) represents the realized volatility observed after time \( t \)
-
-Log returns are computed as:
-
-$$
-r_t =
-\log\left(
-\frac{P_t}{P_{t-1}}
-\right)
-$$
-
-where \( P_t \) denotes the closing price at timestep \( t \).
-
-### Why Realized Volatility?
-
-Unlike directional price forecasting, realized volatility models the **magnitude of market movement** independent of direction. This formulation is widely adopted in quantitative finance because it:
-
-- captures latent market uncertainty
-- reduces directional noise in price series
-- aligns with institutional risk modeling workflows
-- produces smoother regression targets for deep learning
-- preserves temporal structure across multi-timeframe sequences
-
-### Multi-Horizon Forecasting
-
-The framework supports multiple volatility horizons, enabling both short-term and medium-term forecasting regimes.
-
-Examples include:
-
-- \( H = 48 \) → short-term realized volatility
-- \( H = 192 \) → medium-term realized volatility
-
-This design also enables future extensions such as:
-
-- multi-task volatility prediction
-- probabilistic volatility estimation
-- regime-aware forecasting
-- transformer-based temporal volatility modeling
----
-
-# 4. Multi-Timeframe Architecture
-
-The system is explicitly designed around **hierarchical market timeframes**:
-
-| Timeframe | Role |
-|----------|------|
-| 5m       | microstructure / local volatility |
-| 15m      | short-term trend + volatility |
-| 1h       | regime structure |
-| 4h       | macro volatility cycles |
-
-All modeling is synchronized using **5-minute as the master clock**, ensuring:
-
-- consistent temporal alignment
-- reduced microstructure noise
-- stable volatility clustering
-- compatibility with sequence models
-
-Each timeframe is processed independently and later fused during sequence construction.
-
----
-
-# 5. Repository Architecture
-
-The repository follows a strict modular, package-oriented design:
-
 ```text
-XAU_Volatility_Forecasting/
-│
-├── configs/                # YAML-driven configuration system
-├── data/                   # raw, interim, features, sequences, artifacts
-├── logs/                   # pipeline logs
-├── reports/                # evaluation outputs
-├── tests/                  # unit + integration tests
-│
-├── src/
-│   ├── data/               # ingestion, validation, synchronization
-│   ├── features/           # volatility, momentum, targets
-│   ├── preprocessing/      # cleaning, scaling, splitting
-│   ├── sequence/           # multi-timeframe sequence builder
-│   ├── models/             # deep learning architectures
-│   ├── training/           # walk-forward training engine
-│   ├── evaluation/         # metrics + evaluation pipeline
-│   ├── inference/          # rolling forecasting system
-│   └── utils/              # logging + config utilities
-````
-
-This structure ensures:
-
-* strict separation of concerns
-* reproducibility of experiments
-* scalability to additional tasks (regime, direction, uncertainty)
-* clean migration into future multi-task systems
-
+future_RV_t,H = sqrt(sum of future squared log returns over H bars)
+current_RV_t  = sqrt(sum of recent squared log returns over 20 bars)
 ```
 
-
-# 6. Data Engineering Pipeline (Phase 1 Foundation)
-
-The system begins with a fully controlled data pipeline:
-
-### 6.1 Data Ingestion
-
-CSV-based OHLCV data is loaded per timeframe using a modular loader system. Each dataset is mapped through configuration files to ensure reproducibility.
-
-### 6.2 Validation Layer
-
-Before any transformation, the system enforces:
-
-* schema validation (required OHLCV structure)
-* timestamp integrity checks
-* monotonic ordering validation
-* duplicate detection
-
-This guarantees **causal correctness before feature computation**.
-
-### 6.3 Cleaning & Standardization
-
-Market data is standardized through:
-
-* column normalization
-* timestamp parsing (UTC enforced)
-* numeric enforcement
-* duplicate removal
-
-### 6.4 Gap Analysis
-
-The system evaluates:
-
-* expected vs actual time steps
-* missing data ratio
-* completeness score per timeframe
-
-This ensures dataset reliability before modeling.
-
----
-
-# 7. Feature Engineering System
-
-The feature layer is designed around financial signal decomposition:
-
-### Volatility Features
-
-* rolling standard deviation
-* realized volatility
-* Parkinson volatility estimator
-
-These capture different aspects of market variance:
-
-* close-to-close movement
-* high-low intraday range volatility
-* statistical dispersion
-
-### Momentum Features
-
-* multi-period returns
-* percentage change signals
-* log return transformations
-
-### Target Engineering
-
-The system constructs:
-
-* future realized volatility targets
-* multi-horizon forecasting labels
-
-All targets are strictly **forward-looking and leakage-safe**.
-
----
-
-# 8. Sequence Construction (Core Innovation Layer)
-
-A key design element is the **multi-timeframe sequence builder**.
-
-Each training sample contains:
+Current production horizon:
 
 ```text
-x_5m   → short-term market structure
-x_15m  → intermediate trend context
-x_1h   → regime-level structure
-target → future volatility
+master timeframe : 5m
+horizon bars     : 48
+horizon minutes  : 240
+horizon meaning  : next 4 hours
 ```
 
-This allows models to learn:
+The raw model output is intentionally kept in log-relative space for training stability. For API and dashboard interpretation it is transformed into:
 
-* microstructure + macrostructure jointly
-* cross-timeframe dependencies
-* hierarchical temporal representation
+```text
+volatility_ratio      = exp(raw_output)
+volatility_change_pct = (exp(raw_output) - 1) * 100
+```
 
-This design is explicitly compatible with:
+Example:
 
-* LSTM / GRU
-* TCN architectures
-* Transformers
-* future multi-branch encoders
+```text
+raw_output = 0.50
+ratio      = exp(0.50) = 1.65x
+pct change = +64.9%
+```
 
----
-
-# 9. Leakage-Safe Preprocessing
-
-A critical design principle is **strict avoidance of data leakage**.
-
-The system enforces:
-
-* chronological splitting only
-* scaler fitting on training data only
-* no future data propagation
-* strict time-index validation
-* walk-forward compatibility
-
-This ensures that model evaluation reflects real trading conditions.
+This means the model expects future realized volatility to be about 1.65 times current realized volatility.
 
 ---
 
-# 10. Modeling Architecture (Phase 2 Foundation)
+## Input Contract
 
-The system includes multiple deep learning baselines:
+Feature count:
 
-## Recurrent Models
+```text
+19 features
+```
 
-* LSTM
-* GRU
+Feature columns:
 
-Designed for sequential dependency learning.
+```text
+open, high, low, close, volume,
+log_return,
+rv_12, std_12, parkinson_12,
+rv_24, std_24, parkinson_24,
+rv_48, std_48, parkinson_48,
+ret_1, ret_3, ret_6, ret_12
+```
 
-## Convolutional Temporal Model
+Single-stream models use:
 
-* Temporal Convolutional Network (TCN)
+```text
+x_5m: 64 x 19
+```
 
-Advantages:
+Multi-branch models use:
 
-* stable gradients
-* long receptive field
-* parallel training efficiency
-* strong performance in volatility forecasting tasks
+```text
+x_5m : 64 x 19
+x_15m: 32 x 19
+x_1h : 16 x 19
+```
 
-## Transformer Model
+The current saved sequence artifacts are:
 
-* attention-based encoder
-* sequence-wide dependency modeling
-* future-ready for multi-task expansion
+```text
+data/sequences/x_5m.npy
+data/sequences/x_15m.npy
+data/sequences/x_1h.npy
+data/sequences/y.npy
+data/sequences/timestamps.npy
+```
 
----
+Chronological split contract:
 
-# 11. Training System (Walk-Forward Ready)
+```text
+train: 0      -> 84160
+val  : 84161  -> 102195
+test : 102196 -> 120230
+```
 
-The training engine is designed for:
-
-* batch-based PyTorch training
-* gradient clipping for stability
-* Huber loss optimization (robust to volatility spikes)
-* checkpoint saving based on validation performance
-
-It supports:
-
-* LSTM training pipeline
-* TCN training pipeline
-* Transformer training pipeline
-* future GRU extension
-
-The system is structured for **walk-forward training evolution**, enabling realistic financial evaluation.
-
----
-
-# 12. Evaluation Framework
-
-Model performance is evaluated using:
-
-* RMSE (volatility magnitude error)
-* MAE (absolute deviation stability)
-* R² score (explanatory power)
-
-This is the first evaluation layer, designed to later expand into:
-
-* regime-based evaluation
-* tail-risk sensitivity analysis
-* volatility spike detection accuracy
-* rolling stability metrics
+Stored sequence index mode in the API/web app reads directly from these arrays. For example, sequence index `5` means the sixth historical sequence sample. It is real historical data, but it is in the training region. Use `102196+` for test-region inspection.
 
 ---
 
-# 13. Rolling Inference System
+## Models
 
-A real-time inference module supports:
+Implemented models:
 
-* sequential prediction
-* scaler-consistent transformation
-* rolling window forecasting
-* integration with trained deep models
+| Model | Input Type | Status |
+|---|---:|---|
+| LSTM | single 5m stream | training supported |
+| GRU | single 5m stream | training supported |
+| TCN | single 5m stream | training supported |
+| Transformer | single 5m stream | training supported |
+| MultiBranch LSTM | 5m + 15m + 1h | training supported |
+| Bidirectional MultiBranch LSTM | 5m + 15m + 1h | production default |
 
-This is the foundation for:
+Current validation benchmark from the latest available run:
 
-* live trading systems
-* real-time risk estimation
-* adaptive forecasting pipelines
-
----
-
-# 14. Configuration-Driven Design
-
-All system behavior is controlled via YAML:
-
-* data paths
-* feature definitions
-* rolling windows
-* model architectures
-* training hyperparameters
-
-This ensures:
-
-* reproducibility
-* experiment tracking consistency
-* rapid research iteration
+| Model | MAE | RMSE | R2 | Corr | Spearman | Vol Direction Acc | Bias |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| bidirectional_multibranch_lstm | 0.2390 | 0.3158 | 0.6104 | 0.7848 | 0.7877 | 0.8770 | 0.0092 |
+| multibranch_lstm | 0.2411 | 0.3191 | 0.6024 | 0.7792 | 0.7825 | 0.8775 | 0.0077 |
+| tcn | 0.2952 | 0.3843 | 0.4233 | 0.6571 | 0.6549 | 0.8659 | -0.0205 |
+| transformer | 0.3041 | 0.3971 | 0.3840 | 0.6350 | 0.6340 | 0.8593 | -0.0425 |
 
 ---
 
-# 15. Design Philosophy
+## Model Bundle Contract
 
-This system is not a traditional ML project.
+Each deployment-ready model is exported under:
 
-It is designed as:
+```text
+artifacts/model_bundles/<model_name>/
+```
 
-> a modular financial intelligence infrastructure
+Required files:
 
-The key principles are:
+```text
+metadata.json
+model.pt
+model_config.yaml
+scaler.joblib
+feature_columns.json
+target_spec.json
+```
 
-* causality over convenience
-* reproducibility over speed hacks
-* modularity over monolithic design
-* scalability over single-model optimization
-* research-grade structure over notebook experimentation
+The API uses this bundle to load:
 
----
-
-# 16. Future Roadmap
-
-This volatility module is the first stage of a larger system.
-
-Next phases include:
-
-### Phase 3 — Advanced Modeling
-
-* multi-branch encoders
-* cross-timeframe attention fusion
-* SSL pretraining for market embeddings
-* latent representation learning
-
-### Phase 4 — Multi-Task System
-
-* regime classification head
-* direction prediction head
-* volatility prediction head
-* uncertainty estimation head
-
-### Phase 5 — Line B Integration
-
-* unified market intelligence model
-* shared encoder architecture
-* reinforcement learning trading layer
-* adaptive decision-making system
+- model architecture
+- checkpoint weights
+- train-fitted scaler
+- input feature order
+- sequence windows
+- target definition
+- evaluation metrics
 
 ---
 
-# 17. Summary
+## Repository Structure
 
-This repository implements a **full production-grade volatility forecasting pipeline** for XAUUSD, combining:
+```text
+configs/
+  data/
+  volatility/
 
-* multi-timeframe causal data architecture
-* leakage-safe feature engineering
-* deep learning-ready sequence construction
-* modular training and evaluation system
-* scalable model design (LSTM → GRU → TCN → Transformer)
+data/
+  raw/
+  features/
+  sequences/
+  splits/
 
-It serves as the foundational layer for a larger multi-task financial intelligence system capable of evolving into advanced market representation learning and decision-making architectures.
+artifacts/
+  models/
+  model_bundles/
+  evaluation/
+  training/
+
+reports/
+  pipeline_visualizations/
+
+src/
+  api/
+  data/
+  evaluation/
+  features/
+  inference/
+  models/
+  pipelines/
+  preprocessing/
+  sequence/
+  training/
+  utils/
+  webapp/
+
+test/
+```
 
 ---
 
-# 18. Final Note
+## Run Full Pipeline
 
-This system is intentionally designed to evolve.
+From repository root:
 
-Every component — from feature engineering to sequence construction — is structured so it can be reused in:
+```powershell
+venv\Scripts\python.exe main.py
+```
 
-* multi-task learning
-* latent space modeling
-* regime detection systems
-* reinforcement learning trading agents
+This runs:
 
-It is not an endpoint.
+```text
+feature pipeline
+sequence pipeline
+split pipeline
+visualization pipeline
+model training
+model evaluation
+final visualization refresh
+```
 
-It is the **base layer of a full financial AI architecture**.
+---
+
+## Run API
+
+```powershell
+venv\Scripts\python.exe -m src.api
+```
+
+API docs:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Main endpoints:
+
+```text
+GET  /health
+GET  /models
+GET  /models/{model_name}
+POST /predict
+POST /predict/batch
+POST /predict/sequence-index
+```
+
+Example:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/predict/sequence-index `
+  -ContentType "application/json" `
+  -Body '{"model_name":"bidirectional_multibranch_lstm","index":102196}'
+```
+
+---
+
+## Run Web App
+
+Start the API first, then:
+
+```powershell
+venv\Scripts\streamlit.exe run src\webapp\app.py
+```
+
+Open:
+
+```text
+http://localhost:8501
+```
+
+The web app is a REST client. It does not load PyTorch models directly.
+
+Dashboard tabs:
+
+- Inference
+- Model Performance
+- Contract
+- Reports
+
+---
+
+## API Prediction Response
+
+The API returns raw and transformed values:
+
+```json
+{
+  "prediction": 0.5795,
+  "prediction_transformed": {
+    "raw_log_relative": 0.5795,
+    "volatility_ratio": 1.7854,
+    "volatility_change_pct": 78.54
+  },
+  "actual_target": 0.6948,
+  "actual_target_transformed": {
+    "raw_log_relative": 0.6948,
+    "volatility_ratio": 2.0033,
+    "volatility_change_pct": 100.33
+  }
+}
+```
+
+Best practice:
+
+- use raw log-relative output for training, loss, residual diagnostics
+- use ratio and percent change for product/UI/trading interpretation
+- do not treat percent change as price direction; it is volatility expansion or contraction
+
+---
+
+## Testing
+
+```powershell
+venv\Scripts\python.exe -m pytest -q
+```
+
+Compile smoke check:
+
+```powershell
+venv\Scripts\python.exe -m py_compile src\api\app.py src\webapp\app.py
+```
+
+---
+
+## Production Notes
+
+This repo is inference-service ready for local deployment. The next production hardening steps are:
+
+- Dockerfile and pinned lockfile
+- authentication/rate limiting for API
+- live market-data adapter
+- online feature builder for latest candles
+- model version registry
+- monitoring for prediction drift and residual drift
+- scheduled re-evaluation and retraining
