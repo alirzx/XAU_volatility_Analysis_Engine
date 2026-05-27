@@ -5,11 +5,13 @@ from src.api.config import settings
 from src.api.schemas import (
     BatchPredictionRequest,
     BatchPredictionResponse,
+    CandlePredictionRequest,
     PredictionRequest,
     PredictionResponse,
     SequenceIndexPredictionRequest,
 )
 from src.api.services.model_loader import get_model_service
+from src.api.services.live_features import latest_feature_window
 from src.evaluation.target_transforms import transform_log_relative_value
 
 
@@ -26,6 +28,54 @@ def predict(payload: PredictionRequest):
             x_1h=payload.x_1h,
             timestamp=payload.timestamp,
         )
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/from-candles", response_model=PredictionResponse)
+def predict_from_candles(payload: CandlePredictionRequest):
+    try:
+        service = get_model_service(payload.model_name)
+        cfg = service.sequence_config
+        feature_columns = service.feature_columns
+
+        x_5m, timestamp = latest_feature_window(
+            candles=payload.candles_5m,
+            feature_columns=feature_columns,
+            window=int(cfg.get("window_5m", 64)),
+            name="candles_5m",
+        )
+
+        if service.model_type == "multi":
+            if payload.candles_15m is None or payload.candles_1h is None:
+                raise ValueError(
+                    "Multi-input model requires candles_5m, candles_15m, and "
+                    "candles_1h"
+                )
+
+            x_15m, _ = latest_feature_window(
+                candles=payload.candles_15m,
+                feature_columns=feature_columns,
+                window=int(cfg.get("window_15m", 32)),
+                name="candles_15m",
+            )
+            x_1h, _ = latest_feature_window(
+                candles=payload.candles_1h,
+                feature_columns=feature_columns,
+                window=int(cfg.get("window_1h", 16)),
+                name="candles_1h",
+            )
+        else:
+            x_15m = None
+            x_1h = None
+
+        return service.predict(
+            x_5m=x_5m,
+            x_15m=x_15m,
+            x_1h=x_1h,
+            timestamp=timestamp,
+        )
+
     except Exception as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

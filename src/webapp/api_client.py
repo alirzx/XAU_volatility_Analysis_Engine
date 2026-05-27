@@ -30,6 +30,9 @@ class VolatilityAPIClient:
     def predict(self, payload: Dict[str, Any]):
         return self._post("/predict", payload)
 
+    def predict_from_candles(self, payload: Dict[str, Any]):
+        return self._post("/predict/from-candles", payload)
+
     def _get(self, path: str):
         response = requests.get(f"{self.base_url}{path}", timeout=30)
         response.raise_for_status()

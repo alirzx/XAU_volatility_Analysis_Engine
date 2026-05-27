@@ -185,7 +185,7 @@ def main():
         st.subheader("Prediction")
         mode = st.radio(
             "Input mode",
-            ["Stored sequence index", "JSON payload"],
+            ["Stored sequence index", "Feature-window JSON", "Raw-candle JSON"],
             horizontal=True,
         )
 
@@ -204,7 +204,7 @@ def main():
                 )
                 render_prediction_response(response)
 
-        else:
+        elif mode == "Feature-window JSON":
             st.markdown(
                 "Upload a JSON request matching `/predict`: "
                 "`model_name`, `x_5m`, and for multi-input models `x_15m`, `x_1h`."
@@ -218,6 +218,28 @@ def main():
 
             if st.button("Submit JSON", type="primary", disabled=payload is None):
                 response = client.predict(payload)
+                render_prediction_response(response)
+
+        else:
+            st.markdown(
+                "Upload a JSON request matching `/predict/from-candles`: "
+                "`model_name`, `candles_5m`, and for multi-input models "
+                "`candles_15m`, `candles_1h`. Each candle needs timestamp, "
+                "open, high, low, close, volume."
+            )
+            uploaded = st.file_uploader("Raw candle JSON", type=["json"])
+            payload = load_json_upload(uploaded)
+
+            if payload is not None:
+                payload["model_name"] = payload.get("model_name") or selected_model
+                st.json(payload)
+
+            if st.button(
+                "Submit Candles",
+                type="primary",
+                disabled=payload is None,
+            ):
+                response = client.predict_from_candles(payload)
                 render_prediction_response(response)
 
     with tab_models:

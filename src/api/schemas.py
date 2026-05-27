@@ -6,6 +6,15 @@ from pydantic import BaseModel, Field
 NestedSequence = List[List[float]]
 
 
+class Candle(BaseModel):
+    timestamp: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
 class ModelSummary(BaseModel):
     name: str
     model_type: str
@@ -32,6 +41,16 @@ class PredictionRequest(BaseModel):
     x_15m: Optional[NestedSequence] = None
     x_1h: Optional[NestedSequence] = None
     timestamp: Optional[str] = None
+
+
+class CandlePredictionRequest(BaseModel):
+    model_name: Optional[str] = Field(
+        default=None,
+        description="Model bundle name. Defaults to the configured best model.",
+    )
+    candles_5m: List[Candle]
+    candles_15m: Optional[List[Candle]] = None
+    candles_1h: Optional[List[Candle]] = None
 
 
 class BatchPredictionRequest(BaseModel):
