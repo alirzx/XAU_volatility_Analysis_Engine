@@ -17,7 +17,10 @@ from src.evaluation.reporting import (
 )
 
 from src.evaluation.visualization import (
+    save_direction_confusion_plot,
     save_prediction_vs_target_plot,
+    save_prediction_scatter_plot,
+    save_rolling_error_plot,
     save_residual_distribution_plot,
     save_residual_timeseries_plot,
 )
@@ -94,6 +97,24 @@ def evaluate_model(
     )
 
     save_residual_timeseries_plot(
+        predictions,
+        targets,
+        output_dir,
+    )
+
+    save_prediction_scatter_plot(
+        predictions,
+        targets,
+        output_dir,
+    )
+
+    save_rolling_error_plot(
+        predictions,
+        targets,
+        output_dir,
+    )
+
+    save_direction_confusion_plot(
         predictions,
         targets,
         output_dir,
