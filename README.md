@@ -300,6 +300,7 @@ GET  /models/{model_name}
 POST /predict
 POST /predict/batch
 POST /predict/sequence-index
+POST /predict/from-candles
 ```
 
 Example:
@@ -310,6 +311,38 @@ Invoke-RestMethod `
   -Uri http://127.0.0.1:8000/predict/sequence-index `
   -ContentType "application/json" `
   -Body '{"model_name":"bidirectional_multibranch_lstm","index":102196}'
+```
+
+Live raw-candle prediction:
+
+```text
+POST /predict/from-candles
+```
+
+This endpoint accepts raw OHLCV candles, rebuilds the same 19-feature contract
+used in training, extracts the latest causal windows, applies the saved scaler,
+and runs the selected model.
+
+For the default multi-timeframe model, send:
+
+```text
+candles_5m
+candles_15m
+candles_1h
+```
+
+Each candle requires:
+
+```text
+timestamp, open, high, low, close, volume
+```
+
+Supply enough history for rolling features plus sequence windows:
+
+```text
+5m  : at least 48 + 64 candles
+15m : at least 48 + 32 candles
+1h  : at least 48 + 16 candles
 ```
 
 ---
@@ -336,6 +369,48 @@ Dashboard tabs:
 - Model Performance
 - Contract
 - Reports
+
+Inference modes:
+
+- stored sequence index
+- precomputed feature-window JSON
+- raw-candle JSON through `/predict/from-candles`
+
+---
+
+## Docker Runtime
+
+Build and run API plus Streamlit:
+
+```powershell
+docker compose up --build api webapp
+```
+
+Services:
+
+```text
+api    -> http://127.0.0.1:8000
+webapp -> http://127.0.0.1:8501
+```
+
+The compose stack mounts local runtime artifacts:
+
+```text
+artifacts/
+data/sequences/
+data/splits/
+reports/
+logs/
+```
+
+Shell helpers:
+
+```bash
+scripts/run_api.sh
+scripts/run_webapp.sh
+scripts/run_product_stack.sh
+scripts/run_full_pipeline.sh
+```
 
 ---
 

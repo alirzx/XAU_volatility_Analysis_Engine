@@ -27,3 +27,17 @@ venv\Scripts\streamlit.exe run src\webapp\app.py
 
 The app calls the REST API for all predictions. It does not import or execute the
 model directly.
+
+## Input Modes
+
+- `Stored sequence index`: uses local historical sequence artifacts through the API.
+- `Feature-window JSON`: sends precomputed `x_5m`, `x_15m`, and `x_1h` arrays.
+- `Raw-candle JSON`: sends OHLCV candles to `/predict/from-candles`; the API builds live features and windows.
+
+## Docker
+
+From the repository root:
+
+```powershell
+docker compose up --build api webapp
+```
