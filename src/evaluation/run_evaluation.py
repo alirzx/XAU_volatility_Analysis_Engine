@@ -9,7 +9,14 @@ from torch.utils.data import Dataset, DataLoader
 from src.evaluation.evaluator import evaluate_model
 from src.models.deep_learning.tcn_model import TCNModel
 from src.models.deep_learning.lstm_model import LSTMModel
+from src.models.deep_learning.gru_model import GRUModel
 from src.models.deep_learning.multibranch_lstm import MultiBranchLSTM
+from src.models.deep_learning.bidirectional_multibranch_lstm import (
+    BidirectionalMultiBranchLSTM,
+)
+from src.models.transformers.transformer_model import TransformerModel
+from src.data.scalers.rubost_scaler_pipeline import MultiTimeframeScalerPipeline
+from src.preprocessing.scaling import LeakageSafeScaler
 from src.utils.config import load_yaml
 from src.utils.logger import get_logger
 
@@ -45,11 +52,32 @@ MODEL_REGISTRY: Dict[str, Dict[str, Any]] = {
         "model_type": "single",
         "class": LSTMModel,
     },
+    "gru": {
+        "config_path": PROJECT_ROOT / "src" / "models" / "gru.yaml",
+        "checkpoint_path": MODEL_DIR / "gru_best.pt",
+        "model_type": "single",
+        "class": GRUModel,
+    },
+    "transformer": {
+        "config_path": PROJECT_ROOT / "src" / "models" / "transformer.yaml",
+        "checkpoint_path": MODEL_DIR / "transformer_best.pt",
+        "model_type": "single",
+        "class": TransformerModel,
+    },
     "multibranch_lstm": {
         "config_path": PROJECT_ROOT / "src" / "models" / "multibranch_lstm.yaml",
         "checkpoint_path": MODEL_DIR / "best_multibranch_lstm.pt",
         "model_type": "multi",
         "class": MultiBranchLSTM,
+    },
+    "bidirectional_multibranch_lstm": {
+        "config_path": PROJECT_ROOT
+        / "src"
+        / "models"
+        / "bidirectional_multibranch_lstm.yaml",
+        "checkpoint_path": MODEL_DIR / "bidirectional_multibranch_lstm_best.pt",
+        "model_type": "multi",
+        "class": BidirectionalMultiBranchLSTM,
     },
 }
 
@@ -301,8 +329,35 @@ def build_model(
             output_dim=model_cfg.get("output_dim", 1),
         )
 
+    if model_name == "gru":
+        return GRUModel(
+            input_dim=model_cfg["input_dim"],
+            hidden_dim=model_cfg["hidden_dim"],
+            num_layers=model_cfg["num_layers"],
+            dropout=model_cfg["dropout"],
+            output_dim=model_cfg.get("output_dim", 1),
+        )
+
+    if model_name == "transformer":
+        return TransformerModel(
+            input_dim=model_cfg["input_dim"],
+            d_model=model_cfg["d_model"],
+            nhead=model_cfg["nhead"],
+            num_layers=model_cfg["num_layers"],
+            dropout=model_cfg["dropout"],
+            output_dim=model_cfg.get("output_dim", 1),
+        )
+
     if model_name == "multibranch_lstm":
         return MultiBranchLSTM(
+            input_dim=model_cfg["input_dim"],
+            hidden_dim=model_cfg["hidden_dim"],
+            fusion_dim=model_cfg["fusion_dim"],
+            dropout=model_cfg["dropout"],
+        )
+
+    if model_name == "bidirectional_multibranch_lstm":
+        return BidirectionalMultiBranchLSTM(
             input_dim=model_cfg["input_dim"],
             hidden_dim=model_cfg["hidden_dim"],
             fusion_dim=model_cfg["fusion_dim"],
@@ -330,6 +385,49 @@ def load_sequence_array(name: str) -> np.ndarray:
     return arr
 
 
+def maybe_scale_single_stream(model_name: str, x: np.ndarray) -> np.ndarray:
+    scaler_path = MODEL_DIR / f"{model_name}_scaler.joblib"
+
+    if not scaler_path.exists():
+        logger.warning(
+            f"No scaler found for {model_name}; evaluating raw sequence input"
+        )
+        return x
+
+    scaler = LeakageSafeScaler.load(str(scaler_path))
+    scaled = scaler.transform(x).astype(np.float32)
+
+    logger.info(f"Applied evaluation scaler: {scaler_path}")
+
+    return scaled
+
+
+def maybe_scale_multi_stream(
+    model_name: str,
+    x_5m: np.ndarray,
+    x_15m: np.ndarray,
+    x_1h: np.ndarray,
+):
+    scaler_path = MODEL_DIR / f"{model_name}_scaler.joblib"
+
+    if not scaler_path.exists():
+        logger.warning(
+            f"No scaler found for {model_name}; evaluating raw sequence input"
+        )
+        return x_5m, x_15m, x_1h
+
+    scaler = MultiTimeframeScalerPipeline()
+    scaler.load(str(scaler_path))
+
+    logger.info(f"Applied multi-timeframe evaluation scaler: {scaler_path}")
+
+    return (
+        scaler.transform(x_5m).astype(np.float32),
+        scaler.transform(x_15m).astype(np.float32),
+        scaler.transform(x_1h).astype(np.float32),
+    )
+
+
 def build_eval_loader(
     model_name: str,
     model_type: str,
@@ -340,6 +438,7 @@ def build_eval_loader(
 
     if model_type == "single":
         x_5m = load_sequence_array("x_5m.npy")
+        x_5m = maybe_scale_single_stream(model_name, x_5m)
 
         dataset = SingleStreamEvalDataset(
             x=x_5m[split_indices],
@@ -350,6 +449,12 @@ def build_eval_loader(
         x_5m = load_sequence_array("x_5m.npy")
         x_15m = load_sequence_array("x_15m.npy")
         x_1h = load_sequence_array("x_1h.npy")
+        x_5m, x_15m, x_1h = maybe_scale_multi_stream(
+            model_name,
+            x_5m,
+            x_15m,
+            x_1h,
+        )
 
         dataset = MultiTimeframeEvalDataset(
             x_5m=x_5m[split_indices],

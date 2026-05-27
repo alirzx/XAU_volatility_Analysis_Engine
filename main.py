@@ -64,17 +64,34 @@ def main():
         command="python -m src.data.splitters.time_series_split",
     )
 
+    run_stage(
+        name="pipeline_visualizations:data",
+        command="python -m src.pipelines.build_visualization_pipeline",
+    )
+
     # -------------------------------------------------
     # MODEL TRAINING + EVALUATION
     # -------------------------------------------------
     models = [
+        # {
+        #     "name": "lstm",
+        #     "module": "src.training.train_lstm",
+        # },
+        # {
+        #     "name": "gru",
+        #     "module": "src.training.train_gru",
+        # },
         {
-            "name": "lstm",
-            "module": "src.training.train_lstm",
+            "name": "transformer",
+            "module": "src.training.train_transformer",
         },
         {
             "name": "multibranch_lstm",
             "module": "src.training.train_multibranch_lstm",
+        },
+        {
+            "name": "bidirectional_multibranch_lstm",
+            "module": "src.training.train_bidirectional_multibranch_lstm",
         },
         {
             "name": "tcn",
@@ -100,6 +117,11 @@ def main():
                 "--split validation"
             ),
         )
+
+    run_stage(
+        name="pipeline_visualizations:final",
+        command="python -m src.pipelines.build_visualization_pipeline",
+    )
 
     logger.info("=" * 80)
     logger.info("ALL MODELS COMPLETED SUCCESSFULLY")

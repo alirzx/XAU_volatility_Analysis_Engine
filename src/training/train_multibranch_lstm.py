@@ -5,48 +5,27 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from src.training.datasets.multi_timeframe_dataset import (
-    MultiTimeframeDataset,
-)
-
-from src.models.deep_learning.multibranch_lstm import (
-    MultiBranchLSTM,
-)
-
+from src.data.scalers.rubost_scaler_pipeline import MultiTimeframeScalerPipeline
+from src.models.deep_learning.multibranch_lstm import MultiBranchLSTM
 from src.models.losses.huber import HuberLoss
-from src.training.engine.trainer import Trainer
-
-from src.utils.logger import get_logger
-from src.utils.config import load_yaml
-
-
+from src.training.artifacts import load_sequence_metadata, save_model_artifact_bundle
 from src.training.callbacks import EarlyStopping
+from src.training.datasets.multi_timeframe_dataset import MultiTimeframeDataset
+from src.training.engine.trainer import Trainer
+from src.training.history import save_training_history
+from src.utils.config import load_yaml
+from src.utils.logger import get_logger
+
 
 logger = get_logger()
 
-# =========================================================
-# CONFIG
-# =========================================================
-
-CONFIG = load_yaml("src/models/multibranch_lstm.yaml")
-
-MODEL_CONFIG = CONFIG["model"]
-TRAIN_CONFIG = CONFIG["training"]
-PATH_CONFIG = CONFIG["paths"]
-
-SEED = TRAIN_CONFIG["seed"]
+MODEL_NAME = "multibranch_lstm"
+CONFIG_PATH = "src/models/multibranch_lstm.yaml"
 
 
-# =========================================================
-# SEED
-# =========================================================
-
-def set_seed(seed):
-
+def set_seed(seed: int):
     random.seed(seed)
-
     np.random.seed(seed)
-
     torch.manual_seed(seed)
 
     if torch.cuda.is_available():
@@ -56,79 +35,21 @@ def set_seed(seed):
     torch.backends.cudnn.benchmark = False
 
 
-# =========================================================
-# DATA
-# =========================================================
-
-def load_data():
-
-    base = Path("data/sequences")
-
-    x_5m = np.load(base / "x_5m.npy")
-
-    x_15m = np.load(base / "x_15m.npy")
-
-    x_1h = np.load(base / "x_1h.npy")
-
-    y = np.load(base / "y.npy")
-
-    logger.info("Loaded multi-timeframe dataset")
-
-    logger.info(f"x_5m shape : {x_5m.shape}")
-    logger.info(f"x_15m shape: {x_15m.shape}")
-    logger.info(f"x_1h shape : {x_1h.shape}")
-    logger.info(f"y shape    : {y.shape}")
-
-    return x_5m, x_15m, x_1h, y
-
-
-def load_splits():
-
-    base = Path("data/splits")
-
-    train_idx = np.load(base / "train_idx.npy")
-
-    val_idx = np.load(base / "val_idx.npy")
-
-    logger.info("Loaded chronological splits")
-
-    logger.info(f"train samples: {len(train_idx)}")
-    logger.info(f"val samples  : {len(val_idx)}")
-
-    return train_idx, val_idx
-
-
-# =========================================================
-# OPTIMIZER
-# =========================================================
-
-def build_optimizer(model):
-
-    optimizer_name = TRAIN_CONFIG["optimizer"].lower()
-
-    if optimizer_name == "adamw":
-
+def build_optimizer(model, train_cfg):
+    if train_cfg["optimizer"].lower() == "adamw":
         return torch.optim.AdamW(
             model.parameters(),
-            lr=TRAIN_CONFIG["learning_rate"],
-            weight_decay=TRAIN_CONFIG["weight_decay"],
+            lr=train_cfg["learning_rate"],
+            weight_decay=train_cfg["weight_decay"],
         )
 
-    raise ValueError(f"Unsupported optimizer: {optimizer_name}")
+    raise ValueError(f"Unsupported optimizer: {train_cfg['optimizer']}")
 
 
-# =========================================================
-# SCHEDULER
-# =========================================================
+def build_scheduler(optimizer, train_cfg):
+    scheduler_cfg = train_cfg["scheduler"]
 
-def build_scheduler(optimizer):
-
-    scheduler_cfg = TRAIN_CONFIG["scheduler"]
-
-    scheduler_type = scheduler_cfg["type"].lower()
-
-    if scheduler_type == "reduce_on_plateau":
-
+    if scheduler_cfg["type"].lower() == "reduce_on_plateau":
         return torch.optim.lr_scheduler.ReduceLROnPlateau(
             optimizer,
             mode="min",
@@ -139,240 +60,122 @@ def build_scheduler(optimizer):
     return None
 
 
-# =========================================================
-# LOSS
-# =========================================================
+def main():
+    config = load_yaml(CONFIG_PATH)
+    model_cfg = config["model"]
+    train_cfg = config["training"]
+    path_cfg = config["paths"]
 
-def build_loss():
-
-    loss_name = TRAIN_CONFIG["loss"].lower()
-
-    if loss_name == "huber":
-        return HuberLoss()
-
-    raise ValueError(f"Unsupported loss: {loss_name}")
-
-
-# =========================================================
-# METRICS
-# =========================================================
-
-@torch.no_grad()
-def regression_metrics(model, loader, device):
-
-    model.eval()
-
-    preds_all = []
-    targets_all = []
-
-    for batch in loader:
-
-        x_5m = batch["x_5m"].to(device)
-        x_15m = batch["x_15m"].to(device)
-        x_1h = batch["x_1h"].to(device)
-
-        y = batch["y"].to(device)
-
-        preds = model(
-            x_5m,
-            x_15m,
-            x_1h,
-        )
-
-        preds_all.append(preds.detach().cpu())
-
-        targets_all.append(y.detach().cpu())
-
-    preds = torch.cat(preds_all)
-
-    targets = torch.cat(targets_all)
-
-    mae = torch.mean(torch.abs(preds - targets)).item()
-
-    mse = torch.mean((preds - targets) ** 2).item()
-
-    rmse = mse ** 0.5
-
-    direction_acc = (
-        ((preds[1:] - preds[:-1]) * (targets[1:] - targets[:-1]) > 0)
-        .float()
-        .mean()
-        .item()
-    )
-
-    return {
-        "mae": mae,
-        "rmse": rmse,
-        "direction_acc": direction_acc,
-        "pred_mean": preds.mean().item(),
-        "pred_std": preds.std().item(),
-        "target_mean": targets.mean().item(),
-        "target_std": targets.std().item(),
-    }
-
-
-# =========================================================
-# MAIN
-# =========================================================
-
-def train():
-
-    logger.info("=" * 80)
-    logger.info("Starting Multi-Branch LSTM training pipeline")
-    logger.info("=" * 80)
-
-    set_seed(SEED)
+    set_seed(train_cfg["seed"])
 
     device = torch.device(
-        TRAIN_CONFIG["device"]
-        if torch.cuda.is_available()
+        train_cfg["device"]
+        if torch.cuda.is_available() and train_cfg["device"] == "cuda"
         else "cpu"
     )
 
-    logger.info(f"Using device: {device}")
+    sequence_dir = Path("data/sequences")
+    split_dir = Path("data/splits")
 
-    # -----------------------------------------------------
-    # DATA
-    # -----------------------------------------------------
+    x_5m = np.load(sequence_dir / "x_5m.npy", mmap_mode="r")
+    x_15m = np.load(sequence_dir / "x_15m.npy", mmap_mode="r")
+    x_1h = np.load(sequence_dir / "x_1h.npy", mmap_mode="r")
+    y = np.load(sequence_dir / "y.npy", mmap_mode="r")
 
-    x_5m, x_15m, x_1h, y = load_data()
+    train_idx = np.load(split_dir / "train_idx.npy")
+    val_idx = np.load(split_dir / "val_idx.npy")
 
-    train_idx, val_idx = load_splits()
+    artifact_dir = Path(path_cfg["checkpoint_dir"])
+    artifact_dir.mkdir(parents=True, exist_ok=True)
 
-    train_ds = MultiTimeframeDataset(
-        x_5m[train_idx],
-        x_15m[train_idx],
-        x_1h[train_idx],
-        y[train_idx],
+    scaler = MultiTimeframeScalerPipeline()
+    scaler.fit(
+        np.asarray(x_5m[train_idx]),
+        np.asarray(x_15m[train_idx]),
+        np.asarray(x_1h[train_idx]),
     )
 
-    val_ds = MultiTimeframeDataset(
-        x_5m[val_idx],
-        x_15m[val_idx],
-        x_1h[val_idx],
-        y[val_idx],
-    )
+    x_5m_train = scaler.transform(np.asarray(x_5m[train_idx])).astype(np.float32)
+    x_15m_train = scaler.transform(np.asarray(x_15m[train_idx])).astype(np.float32)
+    x_1h_train = scaler.transform(np.asarray(x_1h[train_idx])).astype(np.float32)
+
+    x_5m_val = scaler.transform(np.asarray(x_5m[val_idx])).astype(np.float32)
+    x_15m_val = scaler.transform(np.asarray(x_15m[val_idx])).astype(np.float32)
+    x_1h_val = scaler.transform(np.asarray(x_1h[val_idx])).astype(np.float32)
+
+    scaler_path = artifact_dir / f"{MODEL_NAME}_scaler.joblib"
+    scaler.save(str(scaler_path))
 
     train_loader = DataLoader(
-        train_ds,
-        batch_size=TRAIN_CONFIG["batch_size"],
+        MultiTimeframeDataset(
+            x_5m_train,
+            x_15m_train,
+            x_1h_train,
+            np.asarray(y[train_idx]),
+        ),
+        batch_size=train_cfg["batch_size"],
         shuffle=True,
-        num_workers=TRAIN_CONFIG["num_workers"],
-        pin_memory=False,
+        num_workers=train_cfg["num_workers"],
+        pin_memory=torch.cuda.is_available(),
     )
-
     val_loader = DataLoader(
-        val_ds,
-        batch_size=TRAIN_CONFIG["batch_size"],
+        MultiTimeframeDataset(
+            x_5m_val,
+            x_15m_val,
+            x_1h_val,
+            np.asarray(y[val_idx]),
+        ),
+        batch_size=train_cfg["batch_size"],
         shuffle=False,
-        num_workers=TRAIN_CONFIG["num_workers"],
-        pin_memory=False,
+        num_workers=train_cfg["num_workers"],
+        pin_memory=torch.cuda.is_available(),
     )
-
-    logger.info("Initialized dataloaders")
-
-    # -----------------------------------------------------
-    # MODEL
-    # -----------------------------------------------------
 
     model = MultiBranchLSTM(
-        input_dim=MODEL_CONFIG["input_dim"],
-        hidden_dim=MODEL_CONFIG["hidden_dim"],
-        fusion_dim=MODEL_CONFIG["fusion_dim"],
-        dropout=MODEL_CONFIG["dropout"],
+        input_dim=model_cfg["input_dim"],
+        hidden_dim=model_cfg["hidden_dim"],
+        fusion_dim=model_cfg["fusion_dim"],
+        dropout=model_cfg["dropout"],
     )
-
-    total_params = sum(p.numel() for p in model.parameters())
-
-    logger.info("Initialized Multi-Branch LSTM model")
-
-    logger.info(f"Total parameters: {total_params:,}")
-
-    # -----------------------------------------------------
-    # TRAINING COMPONENTS
-    # -----------------------------------------------------
-
-    optimizer = build_optimizer(model)
-
-    scheduler = build_scheduler(optimizer)
-
-    criterion = build_loss()
 
     trainer = Trainer(
         model=model,
-        optimizer=optimizer,
-        criterion=criterion,
+        optimizer=build_optimizer(model, train_cfg),
+        criterion=HuberLoss(),
         device=device,
-        scheduler=scheduler,
+        scheduler=None,
     )
+    trainer.scheduler = build_scheduler(trainer.optimizer, train_cfg)
 
-    # -----------------------------------------------------
-    # TRAIN LOOP
-    # -----------------------------------------------------
-
-    epochs = TRAIN_CONFIG["epochs"]
-
-    checkpoint_path = (
-        Path(PATH_CONFIG["checkpoint_dir"])
-        / PATH_CONFIG["checkpoint_name"]
-    )
-
+    checkpoint_path = artifact_dir / path_cfg["checkpoint_name"]
     early_stopper = EarlyStopping(
-        patience=TRAIN_CONFIG["patience"],
+        patience=train_cfg["patience"],
         mode="min",
         min_delta=0.0,
         verbose=True,
         logger=logger,
     )
 
-    for epoch in range(epochs):
+    history = []
 
-        logger.info("")
-        logger.info("=" * 80)
-        logger.info(f"Epoch {epoch + 1}/{epochs}")
-        logger.info("=" * 80)
-
+    for epoch in range(train_cfg["epochs"]):
         train_loss, grad_norm = trainer.train_epoch(train_loader)
-
         val_loss = trainer.validate(val_loader)
 
-        current_lr = optimizer.param_groups[0]["lr"]
+        history.append(
+            {
+                "epoch": epoch + 1,
+                "train_loss": train_loss,
+                "val_loss": val_loss,
+                "grad_norm": grad_norm,
+                "learning_rate": trainer.optimizer.param_groups[0]["lr"],
+            }
+        )
 
-        logger.info(f"Train Loss   : {train_loss:.6f}")
-        logger.info(f"Val Loss     : {val_loss:.6f}")
-        logger.info(f"Grad Norm    : {grad_norm:.6f}")
-        logger.info(f"Learning Rate: {current_lr:.8f}")
-
-        # -------------------------------------------------
-        # VALIDATION METRICS
-        # -------------------------------------------------
-
-        if (epoch + 1) % 5 == 0:
-
-            metrics = regression_metrics(
-                model=model,
-                loader=val_loader,
-                device=device,
-            )
-
-            logger.info("-" * 80)
-            logger.info("Validation Metrics")
-            logger.info("-" * 80)
-
-            logger.info(f"MAE           : {metrics['mae']:.6f}")
-            logger.info(f"RMSE          : {metrics['rmse']:.6f}")
-            logger.info(f"Direction Acc : {metrics['direction_acc']:.6f}")
-
-            logger.info(f"Pred Mean     : {metrics['pred_mean']:.6f}")
-            logger.info(f"Pred Std      : {metrics['pred_std']:.6f}")
-
-            logger.info(f"Target Mean   : {metrics['target_mean']:.6f}")
-            logger.info(f"Target Std    : {metrics['target_std']:.6f}")
-
-       
-        # -------------------------------------------------
-        # EARLY STOPPING + CHECKPOINTING
-        # -------------------------------------------------
+        logger.info(
+            f"{MODEL_NAME} epoch={epoch + 1} | "
+            f"train_loss={train_loss:.6f} | val_loss={val_loss:.6f}"
+        )
 
         result = early_stopper.step(
             current_score=val_loss,
@@ -382,16 +185,20 @@ def train():
         )
 
         if result.should_stop:
-
-            logger.warning("Early stopping triggered")
-
             break
 
+    save_training_history(history, MODEL_NAME)
 
-    logger.info("=" * 80)
-    logger.info("Multi-Branch LSTM training completed")
-    logger.info("=" * 80)
+    save_model_artifact_bundle(
+        model_name=MODEL_NAME,
+        checkpoint_path=checkpoint_path,
+        scaler_path=scaler_path,
+        config_path=Path(CONFIG_PATH),
+        sequence_metadata=load_sequence_metadata(),
+        model_type="multi",
+        training_config=train_cfg,
+    )
 
 
 if __name__ == "__main__":
-    train()
+    main()
