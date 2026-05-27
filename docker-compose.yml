@@ -1,0 +1,35 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xau-volatility-engine:latest
+    command: python -m src.api
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./data/sequences:/app/data/sequences:ro
+      - ./data/splits:/app/data/splits:ro
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  webapp:
+    image: xau-volatility-engine:latest
+    command: streamlit run src/webapp/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+    ports:
+      - "8501:8501"
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      - ./reports:/app/reports:ro
+    depends_on:
+      api:
+        condition: service_healthy
