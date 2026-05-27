@@ -10,6 +10,7 @@ from src.api.schemas import (
     SequenceIndexPredictionRequest,
 )
 from src.api.services.model_loader import get_model_service
+from src.evaluation.target_transforms import transform_log_relative_value
 
 
 router = APIRouter(prefix="/predict", tags=["predictions"])
@@ -84,7 +85,11 @@ def predict_from_sequence_index(payload: SequenceIndexPredictionRequest):
             x_1h=x_1h,
             timestamp=timestamp,
         )
-        response["actual_target"] = float(y[payload.index])
+        actual_target = float(y[payload.index])
+        response["actual_target"] = actual_target
+        response["actual_target_transformed"] = transform_log_relative_value(
+            actual_target
+        )
         response["sequence_index"] = payload.index
         return response
 

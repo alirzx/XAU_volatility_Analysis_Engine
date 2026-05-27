@@ -10,6 +10,7 @@ import yaml
 from src.api.config import settings
 from src.api.services.model_registry import get_registry
 from src.data.scalers.rubost_scaler_pipeline import MultiTimeframeScalerPipeline
+from src.evaluation.target_transforms import transform_log_relative_value
 from src.models.deep_learning.bidirectional_multibranch_lstm import (
     BidirectionalMultiBranchLSTM,
 )
@@ -247,10 +248,13 @@ class ForecastModelService:
         )
 
     def _response(self, prediction: float, timestamp, input_shapes):
+        prediction_transformed = transform_log_relative_value(prediction)
+
         return {
             "model_name": self.model_name,
             "model_type": self.model_type,
             "prediction": prediction,
+            "prediction_transformed": prediction_transformed,
             "volatility_regime": "expansion" if prediction > 0 else "contraction",
             "timestamp": timestamp,
             "target": self.target_spec,

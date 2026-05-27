@@ -43,12 +43,14 @@ class PredictionResponse(BaseModel):
     model_name: str
     model_type: str
     prediction: float
+    prediction_transformed: Dict[str, Any]
     volatility_regime: str
     timestamp: Optional[str] = None
     target: Dict[str, Any]
     input_shapes: Dict[str, List[int]]
     metrics: Optional[Dict[str, Any]] = None
     actual_target: Optional[float] = None
+    actual_target_transformed: Optional[Dict[str, Any]] = None
     sequence_index: Optional[int] = None
 
 

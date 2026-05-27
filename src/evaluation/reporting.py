@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 from loguru import logger
 
+from src.evaluation.target_transforms import transform_log_relative_array
+
 
 # =========================================================
 # METRICS SAVING
@@ -28,10 +30,16 @@ def save_metrics(metrics, output_dir):
 def save_predictions(predictions, targets, output_dir):
 
     output_dir = Path(output_dir)
+    pred_t = transform_log_relative_array(predictions)
+    target_t = transform_log_relative_array(targets)
 
     df = pd.DataFrame({
         "target": targets,
         "prediction": predictions,
+        "target_volatility_ratio": target_t["volatility_ratio"],
+        "prediction_volatility_ratio": pred_t["volatility_ratio"],
+        "target_volatility_change_pct": target_t["volatility_change_pct"],
+        "prediction_volatility_change_pct": pred_t["volatility_change_pct"],
     })
 
     path = output_dir / "predictions.csv"
@@ -48,11 +56,21 @@ def save_residuals(predictions, targets, output_dir):
     output_dir = Path(output_dir)
 
     residuals = predictions - targets
+    pred_t = transform_log_relative_array(predictions)
+    target_t = transform_log_relative_array(targets)
 
     df = pd.DataFrame({
         "target": targets,
         "prediction": predictions,
         "residual": residuals,
+        "target_volatility_ratio": target_t["volatility_ratio"],
+        "prediction_volatility_ratio": pred_t["volatility_ratio"],
+        "volatility_ratio_residual":
+            pred_t["volatility_ratio"] - target_t["volatility_ratio"],
+        "target_volatility_change_pct": target_t["volatility_change_pct"],
+        "prediction_volatility_change_pct": pred_t["volatility_change_pct"],
+        "volatility_change_pct_residual":
+            pred_t["volatility_change_pct"] - target_t["volatility_change_pct"],
     })
 
     path = output_dir / "residuals.csv"
@@ -138,6 +156,14 @@ Vol accuracy
 ----------------------------------------
 Vol Dir Acc     : {metrics.get('volatility_direction_accuracy', metrics.get('direction_accuracy', 0.0)):.6f}
 Spearman Corr   : {metrics['spearman_correlation']:.6f}
+
+----------------------------------------
+Transformed Scale
+----------------------------------------
+Ratio MAE       : {metrics.get('transformed_scale', {}).get('volatility_ratio_mae', 0.0):.6f}
+Ratio RMSE      : {metrics.get('transformed_scale', {}).get('volatility_ratio_rmse', 0.0):.6f}
+Pct MAE         : {metrics.get('transformed_scale', {}).get('volatility_change_pct_mae', 0.0):.6f}
+Pct RMSE        : {metrics.get('transformed_scale', {}).get('volatility_change_pct_rmse', 0.0):.6f}
 
 ----------------------------------------
 Artifacts Saved

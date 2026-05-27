@@ -75,23 +75,69 @@ def render_metrics_chart(models):
 def render_prediction_response(response):
     pred = response["prediction"]
     actual = response.get("actual_target")
+    pred_t = response.get("prediction_transformed", {})
+    actual_t = response.get("actual_target_transformed") or {}
     regime = response["volatility_regime"]
 
     cols = st.columns(4)
-    cols[0].metric("Prediction", f"{pred:.6f}")
+    cols[0].metric("Raw Prediction", f"{pred:.6f}")
     cols[1].metric("Regime", regime)
-    cols[2].metric("Actual Target", f"{actual:.6f}" if actual is not None else "n/a")
+    cols[2].metric("Raw Target", f"{actual:.6f}" if actual is not None else "n/a")
 
     if actual is not None:
-        cols[3].metric("Error", f"{pred - actual:+.6f}")
+        cols[3].metric("Raw Error", f"{pred - actual:+.6f}")
     else:
-        cols[3].metric("Error", "n/a")
+        cols[3].metric("Raw Error", "n/a")
+
+    st.markdown("#### Transformed Interpretation")
+    transformed_cols = st.columns(4)
+    transformed_cols[0].metric(
+        "Pred Ratio",
+        f"{pred_t.get('volatility_ratio', 0.0):.4f}x",
+    )
+    transformed_cols[1].metric(
+        "Pred Vol Change",
+        f"{pred_t.get('volatility_change_pct', 0.0):+.2f}%",
+    )
+
+    if actual_t:
+        transformed_cols[2].metric(
+            "Target Ratio",
+            f"{actual_t.get('volatility_ratio', 0.0):.4f}x",
+        )
+        transformed_cols[3].metric(
+            "Target Vol Change",
+            f"{actual_t.get('volatility_change_pct', 0.0):+.2f}%",
+        )
+    else:
+        transformed_cols[2].metric("Target Ratio", "n/a")
+        transformed_cols[3].metric("Target Vol Change", "n/a")
 
     chart_rows = [{"name": "prediction", "value": pred}]
     if actual is not None:
         chart_rows.append({"name": "actual", "value": actual})
     chart_df = pd.DataFrame(chart_rows).set_index("name")
     st.bar_chart(chart_df)
+
+    transformed_chart_rows = [
+        {
+            "name": "prediction",
+            "volatility_ratio": pred_t.get("volatility_ratio"),
+            "volatility_change_pct": pred_t.get("volatility_change_pct"),
+        }
+    ]
+
+    if actual_t:
+        transformed_chart_rows.append(
+            {
+                "name": "actual",
+                "volatility_ratio": actual_t.get("volatility_ratio"),
+                "volatility_change_pct": actual_t.get("volatility_change_pct"),
+            }
+        )
+
+    transformed_df = pd.DataFrame(transformed_chart_rows).set_index("name")
+    st.bar_chart(transformed_df)
 
     with st.expander("Full API Response"):
         st.json(response)

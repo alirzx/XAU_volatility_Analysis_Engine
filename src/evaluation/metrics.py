@@ -7,6 +7,8 @@ from sklearn.metrics import (
     r2_score,
 )
 
+from src.evaluation.target_transforms import transform_log_relative_array
+
 
 class RegressionMetrics:
 
@@ -103,6 +105,13 @@ class RegressionMetrics:
         y_pred = np.asarray(y_pred).reshape(-1)
 
         residuals = y_pred - y_true
+        transformed_true = transform_log_relative_array(y_true)
+        transformed_pred = transform_log_relative_array(y_pred)
+
+        ratio_true = transformed_true["volatility_ratio"]
+        ratio_pred = transformed_pred["volatility_ratio"]
+        pct_true = transformed_true["volatility_change_pct"]
+        pct_pred = transformed_pred["volatility_change_pct"]
 
         metrics = {
             "mae": cls.mae(y_true, y_pred),
@@ -138,6 +147,21 @@ class RegressionMetrics:
 
             "residual_distribution":
                 cls.distribution_stats(residuals),
+
+            "transformed_scale": {
+                "volatility_ratio_mae": cls.mae(ratio_true, ratio_pred),
+                "volatility_ratio_rmse": cls.rmse(ratio_true, ratio_pred),
+                "volatility_change_pct_mae": cls.mae(pct_true, pct_pred),
+                "volatility_change_pct_rmse": cls.rmse(pct_true, pct_pred),
+                "prediction_ratio_distribution":
+                    cls.distribution_stats(ratio_pred),
+                "target_ratio_distribution":
+                    cls.distribution_stats(ratio_true),
+                "prediction_pct_distribution":
+                    cls.distribution_stats(pct_pred),
+                "target_pct_distribution":
+                    cls.distribution_stats(pct_true),
+            },
         }
 
         return metrics
