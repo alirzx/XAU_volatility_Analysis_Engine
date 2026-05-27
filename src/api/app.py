@@ -1,0 +1,46 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from src.api.config import settings
+from src.api.routers.health import router as health_router
+from src.api.routers.models import router as models_router
+from src.api.routers.predictions import router as predictions_router
+from src.utils.logger import get_logger
+
+
+logger = get_logger()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.version,
+        description=(
+            "REST API for XAUUSD relative realized-volatility forecasting. "
+            "Default production model: bidirectional multi-branch LSTM."
+        ),
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(health_router)
+    app.include_router(models_router)
+    app.include_router(predictions_router)
+
+    @app.on_event("startup")
+    def startup_event():
+        logger.info(
+            f"Starting {settings.app_name} v{settings.version} | "
+            f"default_model={settings.default_model}"
+        )
+
+    return app
+
+
+app = create_app()
