@@ -1,15 +1,29 @@
 # XAU Volatility Forecasting Web App
 
-Run the API first:
+Streamlit dashboard for API-driven XAUUSD volatility inference, model diagnostics, operational controls, and local report browsing.
+
+The web app is intentionally a REST client. It does not load PyTorch checkpoints or scalers directly; all inference goes through the FastAPI service.
+
+---
+
+## Run
+
+Start the API first:
 
 ```powershell
 venv\Scripts\python.exe -m src.api
 ```
 
-Then run the Streamlit app:
+Then start Streamlit:
 
 ```powershell
 venv\Scripts\streamlit.exe run src\webapp\app.py
+```
+
+Bash helper:
+
+```bash
+scripts/run_webapp.sh
 ```
 
 Open:
@@ -18,36 +32,232 @@ Open:
 http://localhost:8501
 ```
 
-If you launch Streamlit from outside the repository root, set `PYTHONPATH` first:
+If launching outside the repository root:
 
 ```powershell
 $env:PYTHONPATH = "D:\Soorin\AI_Trading_Platform\XAU_Volatility_Forecasting"
 venv\Scripts\streamlit.exe run src\webapp\app.py
 ```
 
-The app calls the REST API for all predictions. It does not import or execute the
-model directly.
+---
 
-If the API is protected with `XAU_API_KEY`, enter the same key in the sidebar.
+## Connection Sidebar
 
-## Input Modes
+The sidebar controls:
 
-- `Stored sequence index`: uses local historical sequence artifacts through the API.
-- `Feature-window JSON`: sends precomputed `x_5m`, `x_15m`, and `x_1h` arrays.
-- `Live Candles`: loads valid example payloads from `/predict/from-candles/example`
-  and sends OHLCV candles to `/predict/from-candles`; the API builds live features
-  and windows.
+```text
+Base URL
+API Key
+Model selector
+```
 
-## Production Panels
+Default API URL:
 
-- `Models & Ops`: API deep health, latency summaries, warmup, reload, and model metrics.
-- `Contract`: target, feature columns, sequence windows, model version, and model hash.
-- `Reports`: local pipeline visualization plots and CSV tables.
+```text
+http://127.0.0.1:8000
+```
+
+If the API runs with:
+
+```text
+XAU_API_KEY
+```
+
+enter the same key in the sidebar. The app sends it as:
+
+```text
+X-API-Key
+```
+
+---
+
+## Tabs
+
+### Inference
+
+Supports:
+
+- `Stored sequence index`
+- `Feature-window JSON`
+
+Stored sequence mode calls:
+
+```text
+POST /predict/sequence-index
+```
+
+Feature-window mode calls:
+
+```text
+POST /predict
+```
+
+The result panel shows:
+
+- raw model prediction
+- volatility regime
+- transformed volatility ratio
+- transformed volatility percent change
+- target/error when the API has an actual target
+- request ID
+- raw-space chart
+- market-interpretation chart
+- session prediction history
+- full API response
+
+### Live Candles
+
+Uses:
+
+```text
+GET  /predict/from-candles/example
+POST /predict/from-candles
+```
+
+The `Load API Example Payload` button requests a valid payload from the API with enough candles for the selected model.
+
+For real market use, replace the generated candles with real OHLCV history from a broker/feed. The endpoint requires valid ISO timestamps and enough raw candles for rolling features plus model windows.
+
+Minimum default multi-branch history:
+
+```text
+5m  : 112 candles
+15m : 80 candles
+1h  : 64 candles
+```
+
+### Models & Ops
+
+Uses:
+
+```text
+GET  /health
+GET  /health/deep
+GET  /models
+POST /models/{model_name}/warmup
+POST /models/{model_name}/reload
+```
+
+Displays:
+
+- API status
+- deep health status
+- default model
+- API version
+- route latency summary
+- model metric cards
+- comparison tables
+- warmup/reload controls
+
+### Contract
+
+Uses:
+
+```text
+GET /models/{model_name}
+```
+
+Displays:
+
+- model type
+- feature count
+- model version
+- model hash
+- target definition
+- horizon bars/minutes
+- sequence window config
+- full feature column order
+
+### Reports
+
+Browses local generated artifacts under:
+
+```text
+reports/pipeline_visualizations/
+```
+
+Supported report types:
+
+- PNG plots
+- CSV tables
+
+Examples:
+
+- raw close distribution
+- feature correlation matrix
+- sequence target distribution
+- training validation loss
+- model comparison metrics
+
+---
+
+## API Client
+
+The dashboard client lives in:
+
+```text
+src/webapp/api_client.py
+```
+
+Supported methods:
+
+```text
+health()
+deep_health()
+list_models()
+model_metadata(model_name)
+warmup_model(model_name)
+reload_model(model_name)
+candle_example(model_name)
+predict_sequence_index(index, model_name)
+predict(payload)
+predict_from_candles(payload)
+```
+
+---
 
 ## Docker
 
-From the repository root:
+Run API and web app:
 
 ```powershell
 docker compose up --build api webapp
 ```
+
+Open:
+
+```text
+API    : http://127.0.0.1:8000
+Web app: http://127.0.0.1:8501
+```
+
+The web app container mounts:
+
+```text
+./reports:/app/reports:ro
+```
+
+---
+
+## Smoke Checks
+
+Compile the app:
+
+```powershell
+venv\Scripts\python.exe -m py_compile src\webapp\app.py src\webapp\api_client.py
+```
+
+Run all tests:
+
+```powershell
+venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+```
+
+---
+
+## Operational Notes
+
+- The dashboard does not persist prediction history across app restarts.
+- Live-candle payloads are JSON text for now; CSV upload and broker connectors are natural next steps.
+- Model warmup/reload controls call the API; they do not mutate artifacts.
+- Report browsing depends on local `reports/pipeline_visualizations` existing.

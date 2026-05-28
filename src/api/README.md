@@ -1,13 +1,29 @@
 # XAU Volatility Forecasting API
 
-Production REST API for model-bundle inference.
+FastAPI service for deployment-ready XAUUSD volatility forecasting model bundles.
+
+The API loads a model bundle, validates input tensor shapes, applies the train-fitted scaler, runs inference, transforms raw log-relative volatility output into market-readable values, and records request/audit logs.
+
+---
 
 ## Run
 
-From the repository root:
+From repository root:
 
 ```powershell
 venv\Scripts\python.exe -m src.api
+```
+
+Explicit Uvicorn:
+
+```powershell
+venv\Scripts\uvicorn.exe src.api.app:app --host 127.0.0.1 --port 8000
+```
+
+Bash helper:
+
+```bash
+scripts/run_api.sh
 ```
 
 Open:
@@ -16,42 +32,25 @@ Open:
 http://127.0.0.1:8000/docs
 ```
 
-Alternative explicit Uvicorn command:
-
-```powershell
-venv\Scripts\uvicorn.exe src.api.app:app --host 127.0.0.1 --port 8000
-```
-
-If you run from outside the repository root, set `PYTHONPATH` first:
+If running outside the repository root:
 
 ```powershell
 $env:PYTHONPATH = "D:\Soorin\AI_Trading_Platform\XAU_Volatility_Forecasting"
 venv\Scripts\python.exe -m src.api
 ```
 
-## Endpoints
+---
+
+## Configuration
+
+Default settings:
 
 ```text
-GET  /health
-GET  /health/deep
-GET  /models
-GET  /models/{model_name}
-POST /models/{model_name}/warmup
-POST /models/{model_name}/reload
-POST /predict
-POST /predict/batch
-POST /predict/sequence-index
-POST /predict/from-candles
-GET  /predict/from-candles/example
-POST /admin/models/{model_name}/warmup
-POST /admin/models/{model_name}/reload
+default_model   = bidirectional_multibranch_lstm
+artifact_root   = artifacts/model_bundles
+evaluation_root = artifacts/evaluation
+sequence_root   = data/sequences
 ```
-
-## Production Controls
-
-The API includes request IDs, latency headers, optional API-key authentication,
-in-memory rate limiting, model warmup/reload endpoints, and JSONL prediction
-audit logging.
 
 Optional environment variables:
 
@@ -61,35 +60,52 @@ XAU_RATE_LIMIT_PER_MINUTE      # default: 120
 XAU_RATE_LIMIT_WINDOW_SECONDS  # default: 60
 ```
 
-Prediction responses include:
+When `XAU_API_KEY` is set, protected endpoints require:
 
 ```text
-request_id
-model_version
-model_hash
-prediction
-prediction_transformed
+X-API-Key: <your-key>
 ```
 
-Runtime logs:
+---
+
+## Endpoints
+
+Health and registry:
 
 ```text
-logs/api_requests.jsonl
-logs/prediction_audit.jsonl
+GET  /health
+GET  /health/deep
+GET  /models
+GET  /models/{model_name}
 ```
 
-## Default Model
-
-The configured default production model is:
+Model operations:
 
 ```text
-bidirectional_multibranch_lstm
+POST /models/{model_name}/warmup
+POST /models/{model_name}/reload
+POST /admin/models/{model_name}/warmup
+POST /admin/models/{model_name}/reload
 ```
+
+Prediction:
+
+```text
+POST /predict
+POST /predict/batch
+POST /predict/sequence-index
+POST /predict/from-candles
+GET  /predict/from-candles/example
+```
+
+---
+
+## Model Bundle Contract
 
 Expected bundle:
 
 ```text
-artifacts/model_bundles/bidirectional_multibranch_lstm/
+artifacts/model_bundles/<model_name>/
   metadata.json
   model.pt
   model_config.yaml
@@ -98,41 +114,112 @@ artifacts/model_bundles/bidirectional_multibranch_lstm/
   target_spec.json
 ```
 
-## Example
+The API uses the bundle to load:
 
-```powershell
-Invoke-RestMethod `
-  -Method Post `
-  -Uri http://127.0.0.1:8000/predict/sequence-index `
-  -ContentType "application/json" `
-  -Body '{"model_name":"bidirectional_multibranch_lstm","index":0}'
+- model class and architecture config
+- checkpoint weights
+- scaler
+- feature column order
+- sequence window contract
+- target specification
+- metrics
+- model hash/version metadata
+
+---
+
+## Input Contracts
+
+Single-stream models:
+
+```json
+{
+  "model_name": "transformer",
+  "x_5m": [[0.0, 0.0]]
+}
 ```
 
-## Live Candle Prediction
+Actual shape:
 
-`POST /predict/from-candles` accepts raw OHLCV candles and builds the same
-feature contract used during training.
+```text
+x_5m: 64 x 19
+```
 
-Swagger's default placeholder values are not valid market candles. Use
-`GET /predict/from-candles/example?model_name=transformer` or
-`GET /predict/from-candles/example?model_name=bidirectional_multibranch_lstm`
-to generate a valid smoke-test payload.
-
-Multi-timeframe models require:
+Multi-branch models:
 
 ```json
 {
   "model_name": "bidirectional_multibranch_lstm",
+  "x_5m": [[0.0, 0.0]],
+  "x_15m": [[0.0, 0.0]],
+  "x_1h": [[0.0, 0.0]]
+}
+```
+
+Actual shapes:
+
+```text
+x_5m : 64 x 19
+x_15m: 32 x 19
+x_1h : 16 x 19
+```
+
+Stored sequence prediction:
+
+```json
+{
+  "model_name": "bidirectional_multibranch_lstm",
+  "index": 102196
+}
+```
+
+The index references rows in `data/sequences/*.npy`.
+
+---
+
+## Live Candle Prediction
+
+`POST /predict/from-candles` accepts raw OHLCV candles and rebuilds the deployed feature contract.
+
+Generate a valid smoke-test payload:
+
+```powershell
+Invoke-RestMethod `
+  -Method Get `
+  -Uri "http://127.0.0.1:8000/predict/from-candles/example?model_name=transformer"
+```
+
+For a single-stream model:
+
+```json
+{
+  "model_name": "transformer",
   "candles_5m": [
-    {"timestamp": "2026-01-01T00:00:00Z", "open": 2000, "high": 2001, "low": 1999, "close": 2000.5, "volume": 100}
+    {
+      "timestamp": "2026-01-01T00:00:00Z",
+      "open": 2000.0,
+      "high": 2001.0,
+      "low": 1999.0,
+      "close": 2000.5,
+      "volume": 100.0
+    }
   ],
+  "candles_15m": null,
+  "candles_1h": null
+}
+```
+
+For a multi-branch model:
+
+```json
+{
+  "model_name": "bidirectional_multibranch_lstm",
+  "candles_5m": [],
   "candles_15m": [],
   "candles_1h": []
 }
 ```
 
-Supply valid ISO timestamps and enough candle history for rolling features plus
-the model window. For the default model this means at least:
+Minimum history for the default model:
 
 ```text
 5m  : 48 rolling bars + 64 sequence rows = 112 raw candles
@@ -140,8 +227,134 @@ the model window. For the default model this means at least:
 1h  : 48 rolling bars + 16 sequence rows = 64 raw candles
 ```
 
+Swagger placeholder timestamps such as `"string"` are invalid. Use ISO timestamps such as:
+
+```text
+2026-01-01T00:00:00Z
+```
+
+---
+
+## Output Contract
+
+Prediction response:
+
+```json
+{
+  "request_id": "3c62a568-4a30-4f21-8b40-c58b3b47a610",
+  "model_name": "bidirectional_multibranch_lstm",
+  "model_type": "multi",
+  "model_version": "2026-05-...",
+  "model_hash": "sha256...",
+  "prediction": 0.5795,
+  "prediction_transformed": {
+    "raw_log_relative": 0.5795,
+    "volatility_ratio": 1.7854,
+    "volatility_change_pct": 78.54
+  },
+  "volatility_regime": "expansion",
+  "timestamp": "2026-01-01T12:00:00+00:00",
+  "target": {
+    "column": "y",
+    "type": "log_relative_future_realized_volatility",
+    "horizon_bars": 48,
+    "master_timeframe": "5m",
+    "horizon_minutes": 240
+  },
+  "input_shapes": {
+    "x_5m": [64, 19],
+    "x_15m": [32, 19],
+    "x_1h": [16, 19]
+  },
+  "metrics": {},
+  "actual_target": null,
+  "actual_target_transformed": null,
+  "sequence_index": null
+}
+```
+
+The raw prediction is the model output in log-relative volatility space.
+
+Market-readable transforms:
+
+```text
+volatility_ratio      = exp(prediction)
+volatility_change_pct = (exp(prediction) - 1) * 100
+```
+
+---
+
+## Observability
+
+Response headers:
+
+```text
+X-Request-ID
+X-Process-Time-Ms
+```
+
+Runtime log files:
+
+```text
+logs/api_requests.jsonl
+logs/prediction_audit.jsonl
+```
+
+Deep health includes:
+
+- default model readiness
+- available model list
+- artifact/sequence path status
+- route latency summary
+
+---
+
 ## Docker
 
 ```powershell
 docker compose up --build api webapp
+```
+
+API:
+
+```text
+http://127.0.0.1:8000
+```
+
+The Docker service mounts local runtime artifacts:
+
+```text
+./artifacts:/app/artifacts:ro
+./data/sequences:/app/data/sequences:ro
+./data/splits:/app/data/splits:ro
+./reports:/app/reports
+./logs:/app/logs
+```
+
+---
+
+## Smoke Checks
+
+Health:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Stored sequence:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/predict/sequence-index `
+  -ContentType "application/json" `
+  -Body '{"model_name":"bidirectional_multibranch_lstm","index":102196}'
+```
+
+Model warmup:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/models/bidirectional_multibranch_lstm/warmup
 ```
