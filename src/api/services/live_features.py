@@ -13,10 +13,14 @@ VOL_WINDOWS = [12, 24, 48]
 RET_WINDOWS = [1, 3, 6, 12]
 
 
+def minimum_raw_candles(required_feature_window: int) -> int:
+    return max(VOL_WINDOWS) + required_feature_window
+
+
 def candles_to_dataframe(candles: Iterable[Candle]) -> pd.DataFrame:
     rows = [
         {
-            "timestamp": candle.timestamp,
+            "timestamp": candle.timestamp.isoformat(),
             "open": candle.open,
             "high": candle.high,
             "low": candle.low,
@@ -102,12 +106,18 @@ def latest_feature_window(
     window: int,
     name: str,
 ):
+    candles = list(candles)
+    raw_count = len(candles)
     features = build_live_features(candles, feature_columns)
+    minimum = minimum_raw_candles(window)
 
     if len(features) < window:
         raise ValueError(
-            f"{name} needs at least {window} stable feature rows after rolling "
-            f"calculations; got {len(features)}"
+            f"{name} does not contain enough history. "
+            f"Received {raw_count} raw candles and produced {len(features)} stable "
+            f"feature rows; model requires {window} stable rows. "
+            f"Send at least {minimum} raw candles for this timeframe "
+            f"(max rolling volatility window {max(VOL_WINDOWS)} + model window {window})."
         )
 
     return features.tail(window).to_numpy(np.float32), features.index[-1].isoformat()

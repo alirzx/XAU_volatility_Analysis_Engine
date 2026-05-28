@@ -36,6 +36,7 @@ data/processed/*.csv
 .cache/
 *.tmp
 *.log
+logs/*.jsonl
 
 # ============================================================
 # SYSTEM FILES
@@ -73,3 +74,5 @@ data/splits/
 
 #tmps
 Forecasting_roadmap.txt
+#copilet
+GitHub Copilot Chat.md

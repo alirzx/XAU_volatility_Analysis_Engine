@@ -33,12 +33,49 @@ venv\Scripts\python.exe -m src.api
 
 ```text
 GET  /health
+GET  /health/deep
 GET  /models
 GET  /models/{model_name}
+POST /models/{model_name}/warmup
+POST /models/{model_name}/reload
 POST /predict
 POST /predict/batch
 POST /predict/sequence-index
 POST /predict/from-candles
+GET  /predict/from-candles/example
+POST /admin/models/{model_name}/warmup
+POST /admin/models/{model_name}/reload
+```
+
+## Production Controls
+
+The API includes request IDs, latency headers, optional API-key authentication,
+in-memory rate limiting, model warmup/reload endpoints, and JSONL prediction
+audit logging.
+
+Optional environment variables:
+
+```text
+XAU_API_KEY                    # enables X-API-Key auth when set
+XAU_RATE_LIMIT_PER_MINUTE      # default: 120
+XAU_RATE_LIMIT_WINDOW_SECONDS  # default: 60
+```
+
+Prediction responses include:
+
+```text
+request_id
+model_version
+model_hash
+prediction
+prediction_transformed
+```
+
+Runtime logs:
+
+```text
+logs/api_requests.jsonl
+logs/prediction_audit.jsonl
 ```
 
 ## Default Model
@@ -76,6 +113,11 @@ Invoke-RestMethod `
 `POST /predict/from-candles` accepts raw OHLCV candles and builds the same
 feature contract used during training.
 
+Swagger's default placeholder values are not valid market candles. Use
+`GET /predict/from-candles/example?model_name=transformer` or
+`GET /predict/from-candles/example?model_name=bidirectional_multibranch_lstm`
+to generate a valid smoke-test payload.
+
 Multi-timeframe models require:
 
 ```json
@@ -89,13 +131,13 @@ Multi-timeframe models require:
 }
 ```
 
-Supply enough candle history for rolling features plus the model window. For the
-default model this means more than:
+Supply valid ISO timestamps and enough candle history for rolling features plus
+the model window. For the default model this means at least:
 
 ```text
-5m  : 48 rolling bars + 64 sequence rows
-15m : 48 rolling bars + 32 sequence rows
-1h  : 48 rolling bars + 16 sequence rows
+5m  : 48 rolling bars + 64 sequence rows = 112 raw candles
+15m : 48 rolling bars + 32 sequence rows = 80 raw candles
+1h  : 48 rolling bars + 16 sequence rows = 64 raw candles
 ```
 
 ## Docker

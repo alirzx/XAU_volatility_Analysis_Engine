@@ -1,4 +1,5 @@
 import json
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -48,6 +49,22 @@ class ModelRegistry:
     def load_metadata(self, model_name: str) -> Dict[str, Any]:
         return _load_json(self.bundle_dir(model_name) / "metadata.json")
 
+    def model_hash(self, model_name: str) -> Optional[str]:
+        bundle_dir = self.bundle_dir(model_name)
+        metadata = self.load_metadata(model_name)
+        checkpoint_ref = metadata.get("checkpoint", "model.pt")
+        checkpoint_path = bundle_dir / checkpoint_ref
+
+        if not checkpoint_path.exists():
+            return None
+
+        digest = hashlib.sha256()
+        with open(checkpoint_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+
+        return digest.hexdigest()
+
     def load_metrics(self, model_name: str) -> Optional[Dict[str, Any]]:
         path = self.evaluation_root / model_name / "validation" / "metrics.json"
 
@@ -66,6 +83,8 @@ class ModelRegistry:
                 "model_type": metadata.get("model_type", "unknown"),
                 "is_default": name == settings.default_model,
                 "bundle_path": str(self.bundle_dir(name)),
+                "model_version": metadata.get("model_version") or metadata.get("created_at"),
+                "model_hash": self.model_hash(name),
                 "metrics": self.load_metrics(name),
             })
 

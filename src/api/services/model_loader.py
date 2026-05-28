@@ -35,6 +35,12 @@ class ForecastModelService:
 
         self.metadata = self._load_json("metadata.json")
         self.model_type = self.metadata["model_type"]
+        self.model_version = (
+            self.metadata.get("model_version")
+            or self.metadata.get("created_at")
+            or self.metadata.get("training_completed_at")
+        )
+        self.model_hash = self.registry.model_hash(self.model_name)
         self.feature_columns = self._load_json("feature_columns.json")
         self.target_spec = self._load_json("target_spec.json")
         self.model_config = self._load_yaml("model_config.yaml")
@@ -253,6 +259,8 @@ class ForecastModelService:
         return {
             "model_name": self.model_name,
             "model_type": self.model_type,
+            "model_version": self.model_version,
+            "model_hash": self.model_hash,
             "prediction": prediction,
             "prediction_transformed": prediction_transformed,
             "volatility_regime": "expansion" if prediction > 0 else "contraction",

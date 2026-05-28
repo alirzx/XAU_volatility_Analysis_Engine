@@ -2,6 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.config import settings
+from src.api.middleware.auth import ApiKeyAuthMiddleware
+from src.api.middleware.rate_limit import InMemoryRateLimitMiddleware
+from src.api.middleware.request_id import RequestIdMiddleware
+from src.api.routers.admin import router as admin_router
 from src.api.routers.health import router as health_router
 from src.api.routers.models import router as models_router
 from src.api.routers.predictions import router as predictions_router
@@ -21,6 +25,10 @@ def create_app() -> FastAPI:
         ),
     )
 
+    app.add_middleware(ApiKeyAuthMiddleware)
+    app.add_middleware(InMemoryRateLimitMiddleware)
+    app.add_middleware(RequestIdMiddleware)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -32,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(models_router)
     app.include_router(predictions_router)
+    app.include_router(admin_router)
 
     @app.on_event("startup")
     def startup_event():

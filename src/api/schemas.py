@@ -1,18 +1,22 @@
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 NestedSequence = List[List[float]]
 
 
 class Candle(BaseModel):
-    timestamp: str
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
+    timestamp: datetime = Field(
+        description="Timezone-aware candle timestamp, for example 2026-01-01T00:00:00Z.",
+        examples=["2026-01-01T00:00:00Z"],
+    )
+    open: float = Field(gt=0, examples=[2000.0])
+    high: float = Field(gt=0, examples=[2001.0])
+    low: float = Field(gt=0, examples=[1999.0])
+    close: float = Field(gt=0, examples=[2000.5])
+    volume: float = Field(ge=0, examples=[100.0])
 
 
 class ModelSummary(BaseModel):
@@ -20,12 +24,16 @@ class ModelSummary(BaseModel):
     model_type: str
     is_default: bool = False
     bundle_path: str
+    model_version: Optional[str] = None
+    model_hash: Optional[str] = None
     metrics: Optional[Dict[str, Any]] = None
 
 
 class ModelMetadataResponse(BaseModel):
     name: str
     model_type: str
+    model_version: Optional[str] = None
+    model_hash: Optional[str] = None
     metadata: Dict[str, Any]
     target_spec: Dict[str, Any]
     feature_columns: List[str]
@@ -44,11 +52,37 @@ class PredictionRequest(BaseModel):
 
 
 class CandlePredictionRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "model_name": "transformer",
+                "candles_5m": [
+                    {
+                        "timestamp": "2026-01-01T00:00:00Z",
+                        "open": 2000.0,
+                        "high": 2001.0,
+                        "low": 1999.0,
+                        "close": 2000.5,
+                        "volume": 100.0,
+                    }
+                ],
+                "candles_15m": None,
+                "candles_1h": None,
+            }
+        }
+    )
+
     model_name: Optional[str] = Field(
         default=None,
         description="Model bundle name. Defaults to the configured best model.",
     )
-    candles_5m: List[Candle]
+    candles_5m: List[Candle] = Field(
+        min_length=1,
+        description=(
+            "Raw 5m OHLCV candles. In practice, send at least rolling warmup "
+            "+ model window candles; for transformer this is about 112 candles."
+        ),
+    )
     candles_15m: Optional[List[Candle]] = None
     candles_1h: Optional[List[Candle]] = None
 
@@ -59,8 +93,11 @@ class BatchPredictionRequest(BaseModel):
 
 
 class PredictionResponse(BaseModel):
+    request_id: Optional[str] = None
     model_name: str
     model_type: str
+    model_version: Optional[str] = None
+    model_hash: Optional[str] = None
     prediction: float
     prediction_transformed: Dict[str, Any]
     volatility_regime: str
@@ -81,3 +118,17 @@ class BatchPredictionResponse(BaseModel):
 class SequenceIndexPredictionRequest(BaseModel):
     model_name: Optional[str] = None
     index: int = Field(ge=0)
+
+
+class WarmupResponse(BaseModel):
+    model_name: str
+    status: str
+    model_version: Optional[str] = None
+    model_hash: Optional[str] = None
+
+
+class ReloadResponse(BaseModel):
+    model_name: str
+    status: str
+    model_version: Optional[str] = None
+    model_hash: Optional[str] = None
