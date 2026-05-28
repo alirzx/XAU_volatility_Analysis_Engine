@@ -6,9 +6,22 @@ services:
     image: xau-volatility-engine:latest
     command: python -m src.api
     ports:
-      - "8000:8000"
+      - "${XAU_API_PORT:-8000}:${XAU_API_PORT:-8000}"
     environment:
       - PYTHONPATH=/app
+      - XAU_API_HOST=0.0.0.0
+      - XAU_API_PORT=${XAU_API_PORT:-8000}
+      - XAU_API_KEY=${XAU_API_KEY:-}
+      - XAU_RATE_LIMIT_PER_MINUTE=${XAU_RATE_LIMIT_PER_MINUTE:-120}
+      - XAU_RATE_LIMIT_WINDOW_SECONDS=${XAU_RATE_LIMIT_WINDOW_SECONDS:-60}
+      - XAU_DEFAULT_MODEL=${XAU_DEFAULT_MODEL:-bidirectional_multibranch_lstm}
+      - XAU_ARTIFACT_ROOT=${XAU_ARTIFACT_ROOT:-artifacts/model_bundles}
+      - XAU_EVALUATION_ROOT=${XAU_EVALUATION_ROOT:-artifacts/evaluation}
+      - XAU_SEQUENCE_ROOT=${XAU_SEQUENCE_ROOT:-data/sequences}
+      - XAU_LOG_DIR=${XAU_LOG_DIR:-logs}
+      - XAU_GLOBAL_LOG_PATH=${XAU_GLOBAL_LOG_PATH:-logs/global_pipeline.log}
+      - XAU_API_REQUEST_LOG_PATH=${XAU_API_REQUEST_LOG_PATH:-logs/api_requests.jsonl}
+      - XAU_PREDICTION_AUDIT_LOG_PATH=${XAU_PREDICTION_AUDIT_LOG_PATH:-logs/prediction_audit.jsonl}
     volumes:
       - ./artifacts:/app/artifacts:ro
       - ./data/sequences:/app/data/sequences:ro
@@ -16,18 +29,21 @@ services:
       - ./reports:/app/reports
       - ./logs:/app/logs
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD-SHELL", "curl -f http://localhost:${XAU_API_PORT:-8000}/health"]
       interval: 30s
       timeout: 10s
       retries: 3
 
   webapp:
     image: xau-volatility-engine:latest
-    command: streamlit run src/webapp/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+    command: streamlit run src/webapp/app.py --server.address ${XAU_WEBAPP_HOST:-0.0.0.0} --server.port ${XAU_WEBAPP_PORT:-8501} --server.headless true
     ports:
-      - "8501:8501"
+      - "${XAU_WEBAPP_PORT:-8501}:${XAU_WEBAPP_PORT:-8501}"
     environment:
       - PYTHONPATH=/app
+      - XAU_WEBAPP_API_BASE_URL=http://api:${XAU_API_PORT:-8000}
+      - XAU_WEBAPP_API_KEY=${XAU_WEBAPP_API_KEY:-}
+      - XAU_REPORT_ROOT=${XAU_REPORT_ROOT:-reports/pipeline_visualizations}
     volumes:
       - ./reports:/app/reports:ro
     depends_on:

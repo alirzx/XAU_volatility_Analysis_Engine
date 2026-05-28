@@ -377,10 +377,81 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+Create local environment config:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On bash:
+
+```bash
+cp .env.example .env
+```
+
 From outside the repo root, set:
 
 ```powershell
 $env:PYTHONPATH = "D:\Soorin\AI_Trading_Platform\XAU_Volatility_Forecasting"
+```
+
+---
+
+## Environment Configuration
+
+Runtime behavior is controlled by `.env`.
+
+Tracked template:
+
+```text
+.env.example
+```
+
+Local runtime file:
+
+```text
+.env
+```
+
+`.env` is intentionally gitignored because it can contain API keys and deployment-specific paths.
+
+Main variables:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `XAU_API_HOST` | API bind host | `127.0.0.1` |
+| `XAU_API_PORT` | API port | `8000` |
+| `XAU_API_KEY` | optional API key auth | empty |
+| `XAU_RATE_LIMIT_PER_MINUTE` | API rate limit | `120` |
+| `XAU_RATE_LIMIT_WINDOW_SECONDS` | rate-limit window | `60` |
+| `XAU_WEBAPP_HOST` | Streamlit bind host | `0.0.0.0` |
+| `XAU_WEBAPP_PORT` | Streamlit port | `8501` |
+| `XAU_WEBAPP_API_BASE_URL` | API URL used by dashboard | `http://127.0.0.1:8000` |
+| `XAU_WEBAPP_API_KEY` | dashboard API key header value | empty |
+| `XAU_DEFAULT_MODEL` | default served model | `bidirectional_multibranch_lstm` |
+| `XAU_ARTIFACT_ROOT` | model bundle root | `artifacts/model_bundles` |
+| `XAU_EVALUATION_ROOT` | evaluation metrics root | `artifacts/evaluation` |
+| `XAU_SEQUENCE_ROOT` | sequence tensor root | `data/sequences` |
+| `XAU_REPORT_ROOT` | report artifact root | `reports/pipeline_visualizations` |
+| `XAU_LOG_DIR` | log directory | `logs` |
+| `XAU_GLOBAL_LOG_PATH` | global pipeline log | `logs/global_pipeline.log` |
+| `XAU_API_REQUEST_LOG_PATH` | API request JSONL log | `logs/api_requests.jsonl` |
+| `XAU_PREDICTION_AUDIT_LOG_PATH` | prediction audit JSONL log | `logs/prediction_audit.jsonl` |
+
+The Python runtime loads `.env` through `src/utils/env.py`. The API settings, logger paths, Streamlit defaults, Docker Compose stack, and shell run scripts all use these values.
+
+Example:
+
+```text
+XAU_API_HOST=127.0.0.1
+XAU_API_PORT=8000
+XAU_API_KEY=
+XAU_WEBAPP_PORT=8501
+XAU_WEBAPP_API_BASE_URL=http://127.0.0.1:8000
+XAU_DEFAULT_MODEL=bidirectional_multibranch_lstm
+XAU_ARTIFACT_ROOT=artifacts/model_bundles
+XAU_SEQUENCE_ROOT=data/sequences
+XAU_LOG_DIR=logs
 ```
 
 ---
@@ -444,9 +515,11 @@ http://127.0.0.1:8000/docs
 Optional API protection:
 
 ```powershell
-$env:XAU_API_KEY = "change-me"
-$env:XAU_RATE_LIMIT_PER_MINUTE = "120"
-$env:XAU_RATE_LIMIT_WINDOW_SECONDS = "60"
+# edit .env first:
+# XAU_API_KEY=change-me
+# XAU_RATE_LIMIT_PER_MINUTE=120
+# XAU_RATE_LIMIT_WINDOW_SECONDS=60
+
 venv\Scripts\python.exe -m src.api
 ```
 
@@ -622,6 +695,7 @@ The web app is a REST client. It does not import or execute PyTorch models direc
 Build and run API plus Streamlit:
 
 ```powershell
+Copy-Item .env.example .env
 docker compose up --build api webapp
 ```
 

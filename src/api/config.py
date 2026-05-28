@@ -1,21 +1,32 @@
-from dataclasses import dataclass
-import os
 from pathlib import Path
+from dataclasses import dataclass
 
+from src.utils.env import env_int, env_optional, env_path, env_str, load_dotenv
+
+
+load_dotenv()
 
 @dataclass(frozen=True)
 class APISettings:
-    app_name: str = "XAU Volatility Forecasting API"
-    version: str = "1.0.0"
-    default_model: str = "bidirectional_multibranch_lstm"
-    artifact_root: Path = Path("artifacts/model_bundles")
-    evaluation_root: Path = Path("artifacts/evaluation")
-    sequence_root: Path = Path("data/sequences")
-    api_request_log_path: Path = Path("logs/api_requests.jsonl")
-    audit_log_path: Path = Path("logs/prediction_audit.jsonl")
-    api_key: str | None = os.getenv("XAU_API_KEY")
-    rate_limit_per_minute: int = int(os.getenv("XAU_RATE_LIMIT_PER_MINUTE", "120"))
-    rate_limit_window_seconds: int = int(os.getenv("XAU_RATE_LIMIT_WINDOW_SECONDS", "60"))
+    app_name: str = env_str("XAU_API_APP_NAME", "XAU Volatility Forecasting API")
+    version: str = env_str("XAU_API_VERSION", "1.0.0")
+    host: str = env_str("XAU_API_HOST", "127.0.0.1")
+    port: int = env_int("XAU_API_PORT", 8000)
+    default_model: str = env_str("XAU_DEFAULT_MODEL", "bidirectional_multibranch_lstm")
+    artifact_root: Path = env_path("XAU_ARTIFACT_ROOT", "artifacts/model_bundles")
+    evaluation_root: Path = env_path("XAU_EVALUATION_ROOT", "artifacts/evaluation")
+    sequence_root: Path = env_path("XAU_SEQUENCE_ROOT", "data/sequences")
+    api_request_log_path: Path = env_path(
+        "XAU_API_REQUEST_LOG_PATH",
+        "logs/api_requests.jsonl",
+    )
+    audit_log_path: Path = env_path(
+        "XAU_PREDICTION_AUDIT_LOG_PATH",
+        "logs/prediction_audit.jsonl",
+    )
+    api_key: str | None = env_optional("XAU_API_KEY")
+    rate_limit_per_minute: int = env_int("XAU_RATE_LIMIT_PER_MINUTE", 120)
+    rate_limit_window_seconds: int = env_int("XAU_RATE_LIMIT_WINDOW_SECONDS", 60)
 
 
 settings = APISettings()

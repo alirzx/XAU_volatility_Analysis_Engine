@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,8 +11,11 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from src.utils.env import load_dotenv
 from src.webapp.api_client import VolatilityAPIClient
 
+
+load_dotenv()
 
 st.set_page_config(
     page_title="XAU Volatility Forecasting",
@@ -411,7 +415,9 @@ def render_contract(client, selected_model):
 
 
 def render_reports():
-    report_root = Path("reports/pipeline_visualizations")
+    report_root = Path(
+        os.getenv("XAU_REPORT_ROOT", "reports/pipeline_visualizations")
+    )
 
     if not report_root.exists():
         st.info("No local visualization reports found.")
@@ -454,8 +460,15 @@ def main():
 
     with st.sidebar:
         st.header("Connection")
-        api_url = st.text_input("Base URL", value="http://127.0.0.1:8000")
-        api_key = st.text_input("API Key", value="", type="password")
+        api_url = st.text_input(
+            "Base URL",
+            value=os.getenv("XAU_WEBAPP_API_BASE_URL", "http://127.0.0.1:8000"),
+        )
+        api_key = st.text_input(
+            "API Key",
+            value=os.getenv("XAU_WEBAPP_API_KEY", ""),
+            type="password",
+        )
         client = VolatilityAPIClient(api_url, api_key=api_key or None)
 
         health = safe_api_call("API health", client.health)

@@ -69,6 +69,21 @@ enter the same key in the sidebar. The app sends it as:
 X-API-Key
 ```
 
+The default sidebar values come from `.env`:
+
+```text
+XAU_WEBAPP_API_BASE_URL=http://127.0.0.1:8000
+XAU_WEBAPP_API_KEY=
+XAU_WEBAPP_HOST=0.0.0.0
+XAU_WEBAPP_PORT=8501
+```
+
+Create local config from the template:
+
+```powershell
+Copy-Item .env.example .env
+```
+
 ---
 
 ## Tabs
@@ -221,6 +236,7 @@ predict_from_candles(payload)
 Run API and web app:
 
 ```powershell
+Copy-Item .env.example .env
 docker compose up --build api webapp
 ```
 

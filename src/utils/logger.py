@@ -3,11 +3,15 @@ from pathlib import Path
 
 from loguru import logger
 
+from src.utils.env import env_path, load_dotenv
 
-LOG_DIR = Path("logs")
+
+load_dotenv()
+
+LOG_DIR = env_path("XAU_LOG_DIR", "logs")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-GLOBAL_LOG_PATH = LOG_DIR / "global_pipeline.log"
+GLOBAL_LOG_PATH = env_path("XAU_GLOBAL_LOG_PATH", LOG_DIR / "global_pipeline.log")
 
 _CONFIGURED = False
 

@@ -52,9 +52,25 @@ evaluation_root = artifacts/evaluation
 sequence_root   = data/sequences
 ```
 
-Optional environment variables:
+The API loads `.env` automatically through `src/utils/env.py`. Start from:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then edit `.env` for local or deployment-specific values.
+
+Environment variables:
 
 ```text
+XAU_API_HOST                   # default: 127.0.0.1
+XAU_API_PORT                   # default: 8000
+XAU_DEFAULT_MODEL              # default: bidirectional_multibranch_lstm
+XAU_ARTIFACT_ROOT              # default: artifacts/model_bundles
+XAU_EVALUATION_ROOT            # default: artifacts/evaluation
+XAU_SEQUENCE_ROOT              # default: data/sequences
+XAU_API_REQUEST_LOG_PATH       # default: logs/api_requests.jsonl
+XAU_PREDICTION_AUDIT_LOG_PATH  # default: logs/prediction_audit.jsonl
 XAU_API_KEY                    # enables X-API-Key auth when set
 XAU_RATE_LIMIT_PER_MINUTE      # default: 120
 XAU_RATE_LIMIT_WINDOW_SECONDS  # default: 60
