@@ -4,17 +4,31 @@ import requests
 
 
 class VolatilityAPIClient:
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, api_key: Optional[str] = None):
         self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
 
     def health(self) -> Dict[str, Any]:
         return self._get("/health")
+
+    def deep_health(self) -> Dict[str, Any]:
+        return self._get("/health/deep")
 
     def list_models(self):
         return self._get("/models")
 
     def model_metadata(self, model_name: str):
         return self._get(f"/models/{model_name}")
+
+    def warmup_model(self, model_name: str):
+        return self._post(f"/models/{model_name}/warmup", {})
+
+    def reload_model(self, model_name: str):
+        return self._post(f"/models/{model_name}/reload", {})
+
+    def candle_example(self, model_name: Optional[str] = None):
+        params = {"model_name": model_name} if model_name else None
+        return self._get("/predict/from-candles/example", params=params)
 
     def predict_sequence_index(
         self,
@@ -33,12 +47,28 @@ class VolatilityAPIClient:
     def predict_from_candles(self, payload: Dict[str, Any]):
         return self._post("/predict/from-candles", payload)
 
-    def _get(self, path: str):
-        response = requests.get(f"{self.base_url}{path}", timeout=30)
+    def _headers(self):
+        headers = {}
+        if self.api_key:
+            headers["X-API-Key"] = self.api_key
+        return headers
+
+    def _get(self, path: str, params: Optional[Dict[str, Any]] = None):
+        response = requests.get(
+            f"{self.base_url}{path}",
+            params=params,
+            headers=self._headers(),
+            timeout=30,
+        )
         response.raise_for_status()
         return response.json()
 
     def _post(self, path: str, payload: Dict[str, Any]):
-        response = requests.post(f"{self.base_url}{path}", json=payload, timeout=60)
+        response = requests.post(
+            f"{self.base_url}{path}",
+            json=payload,
+            headers=self._headers(),
+            timeout=60,
+        )
         response.raise_for_status()
         return response.json()

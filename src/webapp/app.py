@@ -7,6 +7,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import pandas as pd
+import requests
 import streamlit as st
 
 from src.webapp.api_client import VolatilityAPIClient
@@ -19,6 +20,34 @@ st.set_page_config(
 )
 
 
+def inject_style():
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 1.4rem;
+            max-width: 1500px;
+        }
+        [data-testid="stMetric"] {
+            border: 1px solid rgba(127, 127, 127, 0.22);
+            border-radius: 8px;
+            padding: 0.75rem 0.85rem;
+            background: rgba(127, 127, 127, 0.045);
+        }
+        div[data-testid="stDataFrame"] {
+            border: 1px solid rgba(127, 127, 127, 0.18);
+            border-radius: 8px;
+        }
+        .small-muted {
+            color: rgba(127, 127, 127, 0.9);
+            font-size: 0.86rem;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def metric_value(metrics, key):
     if not metrics:
         return None
@@ -26,50 +55,104 @@ def metric_value(metrics, key):
     return f"{value:.4f}" if isinstance(value, (int, float)) else value
 
 
-def render_model_cards(models):
-    cols = st.columns(min(len(models), 4) or 1)
+def load_json_upload(uploaded_file):
+    if uploaded_file is None:
+        return None
+    return json.loads(uploaded_file.getvalue().decode("utf-8"))
 
+
+def safe_api_call(label, fn):
+    try:
+        return fn()
+    except requests.HTTPError as exc:
+        detail = exc.response.text if exc.response is not None else str(exc)
+        st.error(f"{label} failed: {detail}")
+    except Exception as exc:
+        st.error(f"{label} failed: {exc}")
+    return None
+
+
+def models_dataframe(models):
+    rows = []
+    for model in models:
+        metrics = model.get("metrics") or {}
+        rows.append(
+            {
+                "model": model["name"],
+                "type": model["model_type"],
+                "default": model.get("is_default", False),
+                "rmse": metrics.get("rmse"),
+                "mae": metrics.get("mae"),
+                "r2": metrics.get("r2"),
+                "corr": metrics.get("correlation"),
+                "spearman": metrics.get("spearman_correlation"),
+                "direction_acc": metrics.get("volatility_direction_accuracy"),
+                "bias": metrics.get("bias"),
+                "hash": (model.get("model_hash") or "")[:12],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def render_model_cards(models):
+    if not models:
+        st.info("No model bundles are visible to the API.")
+        return
+
+    cols = st.columns(min(len(models), 4))
     for i, model in enumerate(models):
         metrics = model.get("metrics") or {}
         with cols[i % len(cols)]:
-            st.markdown(f"### {model['name']}")
+            name = model["name"]
+            if model.get("is_default"):
+                name = f"{name} *"
+            st.markdown(f"#### {name}")
             st.caption(model["model_type"])
             st.metric("RMSE", metric_value(metrics, "rmse") or "n/a")
             st.metric("MAE", metric_value(metrics, "mae") or "n/a")
             st.metric(
-                "Vol Direction",
+                "Direction",
                 metric_value(metrics, "volatility_direction_accuracy") or "n/a",
             )
 
 
 def render_metrics_chart(models):
-    rows = []
-    for model in models:
-        metrics = model.get("metrics") or {}
-        if metrics:
-            rows.append(
-                {
-                    "model": model["name"],
-                    "mae": metrics.get("mae"),
-                    "rmse": metrics.get("rmse"),
-                    "r2": metrics.get("r2"),
-                    "correlation": metrics.get("correlation"),
-                    "spearman": metrics.get("spearman_correlation"),
-                    "direction_accuracy": metrics.get(
-                        "volatility_direction_accuracy"
-                    ),
-                    "bias": metrics.get("bias"),
-                }
-            )
-
-    if not rows:
-        st.info("No evaluation metrics available from the API.")
+    df = models_dataframe(models)
+    if df.empty:
         return
 
-    df = pd.DataFrame(rows).set_index("model")
-    st.dataframe(df, use_container_width=True)
-    st.bar_chart(df[["mae", "rmse"]])
-    st.bar_chart(df[["r2", "correlation", "spearman", "direction_accuracy"]])
+    st.dataframe(df, use_container_width=True, hide_index=True)
+
+    chart_df = df.set_index("model")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### Error Metrics")
+        st.bar_chart(chart_df[["mae", "rmse"]])
+    with right:
+        st.markdown("#### Skill Metrics")
+        st.bar_chart(chart_df[["r2", "corr", "spearman", "direction_acc"]])
+
+
+def render_health_panel(health, deep_health):
+    cols = st.columns(4)
+    cols[0].metric("API Status", health.get("status", "unknown"))
+    cols[1].metric("Version", health.get("version", "n/a"))
+    cols[2].metric("Default Model", health.get("default_model", "n/a"))
+    cols[3].metric(
+        "Deep Health",
+        deep_health.get("status", "n/a") if deep_health else "n/a",
+    )
+
+    if deep_health:
+        latency = deep_health.get("latency", {}).get("routes", {})
+        if latency:
+            rows = []
+            for route, stats in latency.items():
+                row = {"route": route}
+                row.update(stats)
+                rows.append(row)
+            st.markdown("#### API Latency")
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
 def render_prediction_response(response):
@@ -79,94 +162,314 @@ def render_prediction_response(response):
     actual_t = response.get("actual_target_transformed") or {}
     regime = response["volatility_regime"]
 
-    cols = st.columns(4)
+    st.session_state.setdefault("prediction_history", [])
+    st.session_state["prediction_history"].append(
+        {
+            "model": response.get("model_name"),
+            "request_id": response.get("request_id"),
+            "timestamp": response.get("timestamp"),
+            "raw_prediction": pred,
+            "prediction_pct": pred_t.get("volatility_change_pct"),
+            "regime": regime,
+            "actual": actual,
+        }
+    )
+
+    cols = st.columns(5)
     cols[0].metric("Raw Prediction", f"{pred:.6f}")
     cols[1].metric("Regime", regime)
-    cols[2].metric("Raw Target", f"{actual:.6f}" if actual is not None else "n/a")
-
-    if actual is not None:
-        cols[3].metric("Raw Error", f"{pred - actual:+.6f}")
-    else:
-        cols[3].metric("Raw Error", "n/a")
-
-    st.markdown("#### Transformed Interpretation")
-    transformed_cols = st.columns(4)
-    transformed_cols[0].metric(
-        "Pred Ratio",
-        f"{pred_t.get('volatility_ratio', 0.0):.4f}x",
-    )
-    transformed_cols[1].metric(
+    cols[2].metric("Pred Ratio", f"{pred_t.get('volatility_ratio', 0.0):.4f}x")
+    cols[3].metric(
         "Pred Vol Change",
         f"{pred_t.get('volatility_change_pct', 0.0):+.2f}%",
     )
+    cols[4].metric("Request ID", (response.get("request_id") or "n/a")[:8])
 
-    if actual_t:
-        transformed_cols[2].metric(
+    if actual is not None:
+        actual_cols = st.columns(4)
+        actual_cols[0].metric("Raw Target", f"{actual:.6f}")
+        actual_cols[1].metric("Raw Error", f"{pred - actual:+.6f}")
+        actual_cols[2].metric(
             "Target Ratio",
             f"{actual_t.get('volatility_ratio', 0.0):.4f}x",
         )
-        transformed_cols[3].metric(
+        actual_cols[3].metric(
             "Target Vol Change",
             f"{actual_t.get('volatility_change_pct', 0.0):+.2f}%",
         )
-    else:
-        transformed_cols[2].metric("Target Ratio", "n/a")
-        transformed_cols[3].metric("Target Vol Change", "n/a")
 
-    chart_rows = [{"name": "prediction", "value": pred}]
+    raw_rows = [{"name": "prediction", "raw": pred}]
     if actual is not None:
-        chart_rows.append({"name": "actual", "value": actual})
-    chart_df = pd.DataFrame(chart_rows).set_index("name")
-    st.bar_chart(chart_df)
+        raw_rows.append({"name": "actual", "raw": actual})
 
-    transformed_chart_rows = [
+    transformed_rows = [
         {
             "name": "prediction",
-            "volatility_ratio": pred_t.get("volatility_ratio"),
-            "volatility_change_pct": pred_t.get("volatility_change_pct"),
+            "ratio": pred_t.get("volatility_ratio"),
+            "change_pct": pred_t.get("volatility_change_pct"),
         }
     ]
-
     if actual_t:
-        transformed_chart_rows.append(
+        transformed_rows.append(
             {
                 "name": "actual",
-                "volatility_ratio": actual_t.get("volatility_ratio"),
-                "volatility_change_pct": actual_t.get("volatility_change_pct"),
+                "ratio": actual_t.get("volatility_ratio"),
+                "change_pct": actual_t.get("volatility_change_pct"),
             }
         )
 
-    transformed_df = pd.DataFrame(transformed_chart_rows).set_index("name")
-    st.bar_chart(transformed_df)
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### Raw Target Space")
+        st.bar_chart(pd.DataFrame(raw_rows).set_index("name"))
+    with right:
+        st.markdown("#### Market Interpretation")
+        st.bar_chart(pd.DataFrame(transformed_rows).set_index("name"))
+
+    history = pd.DataFrame(st.session_state["prediction_history"])
+    if not history.empty:
+        st.markdown("#### Session Prediction History")
+        st.dataframe(history.tail(20), use_container_width=True, hide_index=True)
+        numeric = history[["raw_prediction", "prediction_pct"]].dropna()
+        if not numeric.empty:
+            st.line_chart(numeric)
 
     with st.expander("Full API Response"):
         st.json(response)
 
 
-def load_json_upload(uploaded_file):
-    if uploaded_file is None:
-        return None
-    return json.loads(uploaded_file.getvalue().decode("utf-8"))
+def render_sequence_mode(client, selected_model):
+    index = st.number_input("Sequence index", min_value=0, value=0, step=1)
+    st.caption(
+        "This calls /predict/sequence-index. Indexes are rows in data/sequences; "
+        "they are historical stored examples, not live market data."
+    )
+
+    if st.button("Predict Stored Sequence", type="primary"):
+        response = safe_api_call(
+            "Sequence prediction",
+            lambda: client.predict_sequence_index(
+                index=int(index),
+                model_name=selected_model,
+            ),
+        )
+        if response:
+            render_prediction_response(response)
+
+
+def render_feature_json_mode(client, selected_model):
+    uploaded = st.file_uploader("Prediction JSON", type=["json"])
+    payload = load_json_upload(uploaded)
+
+    if payload is not None:
+        payload["model_name"] = payload.get("model_name") or selected_model
+        st.json(payload)
+
+    if st.button("Submit Feature Window", type="primary", disabled=payload is None):
+        response = safe_api_call("Feature-window prediction", lambda: client.predict(payload))
+        if response:
+            render_prediction_response(response)
+
+
+def render_raw_candle_mode(client, selected_model):
+    left, right = st.columns([1, 1])
+    with left:
+        if st.button("Load API Example Payload"):
+            example = safe_api_call(
+                "Load candle example",
+                lambda: client.candle_example(selected_model),
+            )
+            if example:
+                st.session_state["candle_payload_text"] = json.dumps(
+                    example["payload"],
+                    indent=2,
+                )
+                st.session_state["minimum_raw_candles"] = example.get(
+                    "minimum_raw_candles",
+                    {},
+                )
+
+    with right:
+        minimums = st.session_state.get("minimum_raw_candles")
+        if minimums:
+            st.metric("Minimum 5m Candles", minimums.get("x_5m"))
+            if minimums.get("x_15m"):
+                st.caption(
+                    f"15m: {minimums['x_15m']} | 1h: {minimums['x_1h']}"
+                )
+
+    default_payload = st.session_state.get(
+        "candle_payload_text",
+        json.dumps(
+            {
+                "model_name": selected_model,
+                "candles_5m": [],
+                "candles_15m": None,
+                "candles_1h": None,
+            },
+            indent=2,
+        ),
+    )
+
+    payload_text = st.text_area(
+        "Raw candle request JSON",
+        value=default_payload,
+        height=360,
+    )
+    st.session_state["candle_payload_text"] = payload_text
+
+    payload = None
+    try:
+        payload = json.loads(payload_text)
+        payload["model_name"] = payload.get("model_name") or selected_model
+    except json.JSONDecodeError as exc:
+        st.error(f"Invalid JSON: {exc}")
+
+    if st.button("Submit Raw Candles", type="primary", disabled=payload is None):
+        response = safe_api_call(
+            "Raw-candle prediction",
+            lambda: client.predict_from_candles(payload),
+        )
+        if response:
+            render_prediction_response(response)
+
+
+def render_model_operations(client, selected_model, models, health, deep_health):
+    st.subheader("Operations")
+    render_health_panel(health, deep_health)
+    st.divider()
+
+    cols = st.columns(3)
+    with cols[0]:
+        if st.button("Warm Up Model"):
+            result = safe_api_call(
+                "Model warmup",
+                lambda: client.warmup_model(selected_model),
+            )
+            if result:
+                st.success(f"{result['model_name']} is {result['status']}")
+                st.json(result)
+    with cols[1]:
+        if st.button("Reload Model"):
+            result = safe_api_call(
+                "Model reload",
+                lambda: client.reload_model(selected_model),
+            )
+            if result:
+                st.success(f"{result['model_name']} {result['status']}")
+                st.json(result)
+    with cols[2]:
+        if st.button("Refresh Page Data"):
+            st.rerun()
+
+    st.divider()
+    st.subheader("Model Performance")
+    render_model_cards(models)
+    st.divider()
+    render_metrics_chart(models)
+
+
+def render_contract(client, selected_model):
+    metadata = safe_api_call(
+        "Load model metadata",
+        lambda: client.model_metadata(selected_model),
+    )
+    if not metadata:
+        return
+
+    cols = st.columns(4)
+    cols[0].metric("Model Type", metadata["model_type"])
+    cols[1].metric("Features", len(metadata["feature_columns"]))
+    cols[2].metric("Version", str(metadata.get("model_version") or "n/a")[:19])
+    cols[3].metric("Hash", (metadata.get("model_hash") or "n/a")[:12])
+
+    target = metadata.get("target_spec", {})
+    seq = metadata["metadata"].get("sequence_config", {})
+    st.markdown("#### Forecast Target")
+    target_cols = st.columns(4)
+    target_cols[0].metric("Target Column", target.get("column", "n/a"))
+    target_cols[1].metric("Target Type", target.get("type", "n/a"))
+    target_cols[2].metric("Horizon Bars", target.get("horizon_bars", "n/a"))
+    target_cols[3].metric("Horizon Minutes", target.get("horizon_minutes", "n/a"))
+
+    left, right = st.columns([1, 1])
+    with left:
+        st.markdown("#### Sequence Config")
+        st.json(seq)
+    with right:
+        st.markdown("#### Target Spec")
+        st.json(target)
+
+    st.markdown("#### Feature Columns")
+    features = pd.DataFrame(
+        {
+            "position": range(len(metadata["feature_columns"])),
+            "feature": metadata["feature_columns"],
+        }
+    )
+    st.dataframe(features, use_container_width=True, hide_index=True)
+
+
+def render_reports():
+    report_root = Path("reports/pipeline_visualizations")
+
+    if not report_root.exists():
+        st.info("No local visualization reports found.")
+        return
+
+    csvs = sorted(report_root.rglob("*.csv"))
+    pngs = sorted(report_root.rglob("*.png"))
+
+    left, right = st.columns([1, 2])
+    with left:
+        report_type = st.radio("Artifact type", ["Plots", "Tables"], horizontal=True)
+
+    if report_type == "Plots":
+        if not pngs:
+            st.info("No plot artifacts found.")
+            return
+        selected = st.selectbox(
+            "Plot",
+            [str(p.relative_to(report_root)) for p in pngs],
+        )
+        if selected:
+            st.image(str(report_root / selected), use_container_width=True)
+    else:
+        if not csvs:
+            st.info("No table artifacts found.")
+            return
+        selected = st.selectbox(
+            "Table",
+            [str(p.relative_to(report_root)) for p in csvs],
+        )
+        if selected:
+            df = pd.read_csv(report_root / selected)
+            st.dataframe(df, use_container_width=True, hide_index=True)
 
 
 def main():
+    inject_style()
     st.title("XAU Volatility Forecasting")
-    st.caption("REST API driven inference dashboard")
+    st.caption("Production API driven inference, monitoring, and model diagnostics")
 
     with st.sidebar:
-        st.header("API")
+        st.header("Connection")
         api_url = st.text_input("Base URL", value="http://127.0.0.1:8000")
-        client = VolatilityAPIClient(api_url)
+        api_key = st.text_input("API Key", value="", type="password")
+        client = VolatilityAPIClient(api_url, api_key=api_key or None)
 
-        try:
-            health = client.health()
-            st.success(f"Connected: {health['status']}")
-        except Exception as exc:
-            st.error(f"API unavailable: {exc}")
+        health = safe_api_call("API health", client.health)
+        if not health:
+            st.stop()
+        st.success(f"Connected: {health['status']}")
+
+        deep_health = safe_api_call("Deep health", client.deep_health)
+        models = safe_api_call("List models", client.list_models) or []
+        model_names = [m["name"] for m in models]
+        if not model_names:
+            st.error("No models are available from the API.")
             st.stop()
 
-        models = client.list_models()
-        model_names = [m["name"] for m in models]
         default_index = next(
             (i for i, m in enumerate(models) if m.get("is_default")),
             0,
@@ -177,114 +480,47 @@ def main():
             index=default_index,
         )
 
-    tab_predict, tab_models, tab_contract, tab_reports = st.tabs(
-        ["Inference", "Model Performance", "Contract", "Reports"]
+        selected = next((m for m in models if m["name"] == selected_model), {})
+        st.caption(f"Type: {selected.get('model_type', 'n/a')}")
+        if selected.get("model_hash"):
+            st.caption(f"Hash: {selected['model_hash'][:12]}")
+
+    tab_predict, tab_live, tab_ops, tab_contract, tab_reports = st.tabs(
+        ["Inference", "Live Candles", "Models & Ops", "Contract", "Reports"]
     )
 
     with tab_predict:
         st.subheader("Prediction")
         mode = st.radio(
             "Input mode",
-            ["Stored sequence index", "Feature-window JSON", "Raw-candle JSON"],
+            ["Stored sequence index", "Feature-window JSON"],
             horizontal=True,
         )
-
         if mode == "Stored sequence index":
-            index = st.number_input(
-                "Sequence index",
-                min_value=0,
-                value=0,
-                step=1,
-            )
-
-            if st.button("Predict", type="primary"):
-                response = client.predict_sequence_index(
-                    index=int(index),
-                    model_name=selected_model,
-                )
-                render_prediction_response(response)
-
-        elif mode == "Feature-window JSON":
-            st.markdown(
-                "Upload a JSON request matching `/predict`: "
-                "`model_name`, `x_5m`, and for multi-input models `x_15m`, `x_1h`."
-            )
-            uploaded = st.file_uploader("Prediction JSON", type=["json"])
-            payload = load_json_upload(uploaded)
-
-            if payload is not None:
-                payload["model_name"] = payload.get("model_name") or selected_model
-                st.json(payload)
-
-            if st.button("Submit JSON", type="primary", disabled=payload is None):
-                response = client.predict(payload)
-                render_prediction_response(response)
-
+            render_sequence_mode(client, selected_model)
         else:
-            st.markdown(
-                "Upload a JSON request matching `/predict/from-candles`: "
-                "`model_name`, `candles_5m`, and for multi-input models "
-                "`candles_15m`, `candles_1h`. Each candle needs timestamp, "
-                "open, high, low, close, volume."
-            )
-            uploaded = st.file_uploader("Raw candle JSON", type=["json"])
-            payload = load_json_upload(uploaded)
+            render_feature_json_mode(client, selected_model)
 
-            if payload is not None:
-                payload["model_name"] = payload.get("model_name") or selected_model
-                st.json(payload)
+    with tab_live:
+        st.subheader("Live Candle Prediction")
+        st.markdown(
+            '<p class="small-muted">Use the API example generator for a valid '
+            "payload, then replace the candles with real broker/feed OHLCV "
+            "history before production use.</p>",
+            unsafe_allow_html=True,
+        )
+        render_raw_candle_mode(client, selected_model)
 
-            if st.button(
-                "Submit Candles",
-                type="primary",
-                disabled=payload is None,
-            ):
-                response = client.predict_from_candles(payload)
-                render_prediction_response(response)
-
-    with tab_models:
-        st.subheader("Model Performance")
-        render_model_cards(models)
-        st.divider()
-        render_metrics_chart(models)
+    with tab_ops:
+        render_model_operations(client, selected_model, models, health, deep_health)
 
     with tab_contract:
         st.subheader("Model Contract")
-        metadata = client.model_metadata(selected_model)
-        cols = st.columns(3)
-        cols[0].metric("Model Type", metadata["model_type"])
-        cols[1].metric("Features", len(metadata["feature_columns"]))
-        target = metadata.get("target_spec", {})
-        cols[2].metric("Horizon", target.get("horizon_minutes", "n/a"))
-
-        st.markdown("#### Sequence Config")
-        st.json(metadata["metadata"].get("sequence_config", {}))
-
-        st.markdown("#### Feature Columns")
-        st.dataframe(
-            pd.DataFrame({"feature": metadata["feature_columns"]}),
-            use_container_width=True,
-        )
-
-        st.markdown("#### Target")
-        st.json(metadata.get("target_spec", {}))
+        render_contract(client, selected_model)
 
     with tab_reports:
         st.subheader("Local Report Artifacts")
-        report_root = Path("reports/pipeline_visualizations")
-
-        if not report_root.exists():
-            st.info("No local visualization reports found.")
-            return
-
-        pngs = sorted(report_root.rglob("*.png"))
-        selected = st.selectbox(
-            "Plot",
-            [str(p.relative_to(report_root)) for p in pngs],
-        )
-
-        if selected:
-            st.image(str(report_root / selected), use_container_width=True)
+        render_reports()
 
 
 if __name__ == "__main__":
