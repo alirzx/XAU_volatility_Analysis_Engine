@@ -49,6 +49,9 @@ Model training
     |
     v
 Evaluation + diagnostics + plots
+    - validation and test metrics
+    - model comparison CSVs
+    - final model report
     |
     v
 Model bundle export
@@ -56,9 +59,22 @@ Model bundle export
     |
     v
 FastAPI inference service
+    - request IDs
+    - optional API-key auth
+    - rate limiting
+    - model version/hash
+    - prediction audit log
     |
     v
 Streamlit dashboard
+```
+
+Current comparison artifacts:
+
+```text
+artifacts/evaluation/model_comparison_validation.csv
+artifacts/evaluation/model_comparison_test.csv
+artifacts/evaluation/final_model_report.json
 ```
 
 ---

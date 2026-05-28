@@ -118,6 +118,24 @@ def main():
             ),
         )
 
+        run_stage(
+            name=f"evaluation_test:{model_name}",
+            command=(
+                "python -m src.evaluation.run_evaluation "
+                f"--model-name {model_name} "
+                "--split test"
+            ),
+        )
+
+    model_names = " ".join(model["name"] for model in models)
+    run_stage(
+        name="evaluation:model_comparison",
+        command=(
+            "python -m src.evaluation.model_comparison "
+            f"--models {model_names}"
+        ),
+    )
+
     run_stage(
         name="pipeline_visualizations:final",
         command="python -m src.pipelines.build_visualization_pipeline",
