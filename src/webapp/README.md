@@ -117,8 +117,15 @@ The result panel shows:
 - request ID
 - raw-space chart
 - market-interpretation chart
-- session prediction history
+- session prediction history with separate raw and percent-change charts
+- sequence-range diagnostics for checking prediction/target alignment over stored samples
 - full API response
+
+Regime labels come from the API response. The neutral band is configured by:
+
+```text
+XAU_VOLATILITY_REGIME_NEUTRAL_PCT
+```
 
 ### Live Candles
 

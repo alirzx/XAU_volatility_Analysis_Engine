@@ -172,10 +172,13 @@ def render_prediction_response(response):
             "model": response.get("model_name"),
             "request_id": response.get("request_id"),
             "timestamp": response.get("timestamp"),
+            "sequence_index": response.get("sequence_index"),
             "raw_prediction": pred,
+            "raw_actual": actual,
+            "raw_error": pred - actual if actual is not None else None,
             "prediction_pct": pred_t.get("volatility_change_pct"),
+            "actual_pct": actual_t.get("volatility_change_pct"),
             "regime": regime,
-            "actual": actual,
         }
     )
 
@@ -234,12 +237,103 @@ def render_prediction_response(response):
     if not history.empty:
         st.markdown("#### Session Prediction History")
         st.dataframe(history.tail(20), use_container_width=True, hide_index=True)
-        numeric = history[["raw_prediction", "prediction_pct"]].dropna()
-        if not numeric.empty:
-            st.line_chart(numeric)
+        render_prediction_history_charts(history)
 
     with st.expander("Full API Response"):
         st.json(response)
+
+
+def render_prediction_history_charts(history: pd.DataFrame):
+    indexed = history.reset_index(names="sample")
+
+    raw_cols = ["raw_prediction"]
+    if indexed["raw_actual"].notna().any():
+        raw_cols.append("raw_actual")
+
+    raw_chart = indexed[["sample", *raw_cols]].copy()
+    raw_chart["zero"] = 0.0
+    raw_chart = raw_chart.set_index("sample")
+
+    pct_cols = ["prediction_pct"]
+    if indexed["actual_pct"].notna().any():
+        pct_cols.append("actual_pct")
+
+    pct_chart = indexed[["sample", *pct_cols]].copy()
+    pct_chart["zero"] = 0.0
+    pct_chart = pct_chart.set_index("sample")
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### Raw Prediction History")
+        st.line_chart(raw_chart)
+    with right:
+        st.markdown("#### Percent Change History")
+        st.line_chart(pct_chart)
+
+
+def render_sequence_range_diagnostic(client, selected_model):
+    with st.expander("Sequence Range Diagnostic"):
+        cols = st.columns(3)
+        start = cols[0].number_input("Start index", min_value=0, value=102196, step=1)
+        count = cols[1].number_input("Samples", min_value=1, max_value=50, value=12, step=1)
+        step = cols[2].number_input("Step", min_value=1, max_value=100, value=1, step=1)
+
+        if st.button("Run Sequence Diagnostic"):
+            rows = []
+            for idx in range(int(start), int(start) + int(count) * int(step), int(step)):
+                response = safe_api_call(
+                    f"Sequence diagnostic {idx}",
+                    lambda idx=idx: client.predict_sequence_index(
+                        index=idx,
+                        model_name=selected_model,
+                    ),
+                )
+                if not response:
+                    continue
+
+                pred_t = response.get("prediction_transformed", {})
+                actual_t = response.get("actual_target_transformed") or {}
+                actual = response.get("actual_target")
+                prediction = response["prediction"]
+                rows.append(
+                    {
+                        "sequence_index": idx,
+                        "timestamp": response.get("timestamp"),
+                        "raw_prediction": prediction,
+                        "raw_actual": actual,
+                        "raw_error": prediction - actual if actual is not None else None,
+                        "prediction_pct": pred_t.get("volatility_change_pct"),
+                        "actual_pct": actual_t.get("volatility_change_pct"),
+                        "prediction_regime": response.get("volatility_regime"),
+                        "actual_regime": actual_t.get("volatility_regime"),
+                    }
+                )
+
+            if not rows:
+                return
+
+            df = pd.DataFrame(rows).set_index("sequence_index")
+            st.dataframe(df, use_container_width=True)
+
+            raw_cols = ["raw_prediction"]
+            if df["raw_actual"].notna().any():
+                raw_cols.append("raw_actual")
+            raw_chart = df[raw_cols].copy()
+            raw_chart["zero"] = 0.0
+
+            pct_cols = ["prediction_pct"]
+            if df["actual_pct"].notna().any():
+                pct_cols.append("actual_pct")
+            pct_chart = df[pct_cols].copy()
+            pct_chart["zero"] = 0.0
+
+            left, right = st.columns(2)
+            with left:
+                st.markdown("#### Raw Predictions vs Actual")
+                st.line_chart(raw_chart)
+            with right:
+                st.markdown("#### Percent Change Predictions vs Actual")
+                st.line_chart(pct_chart)
 
 
 def render_sequence_mode(client, selected_model):
@@ -259,6 +353,8 @@ def render_sequence_mode(client, selected_model):
         )
         if response:
             render_prediction_response(response)
+
+    render_sequence_range_diagnostic(client, selected_model)
 
 
 def render_feature_json_mode(client, selected_model):
