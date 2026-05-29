@@ -63,11 +63,19 @@ If the API runs with:
 XAU_API_KEY
 ```
 
-enter the same key in the sidebar. The app sends it as:
+set the same value in:
+
+```text
+XAU_WEBAPP_API_KEY
+```
+
+or enter the same key in the sidebar. The app sends it as:
 
 ```text
 X-API-Key
 ```
+
+For local unauthenticated mode, leave both values empty.
 
 The default sidebar values come from `.env`:
 
@@ -155,21 +163,27 @@ Uses:
 ```text
 GET  /health
 GET  /health/deep
+GET  /registry
+GET  /registry/champion
 GET  /models
 POST /models/{model_name}/warmup
 POST /models/{model_name}/reload
+POST /admin/registry/promote
+POST /admin/registry/rollback
 ```
 
 Displays:
 
 - API status
 - deep health status
-- default model
+- formal registry champion/candidate/archive state
+- default champion model
 - API version
 - route latency summary
 - model metric cards
 - comparison tables
 - warmup/reload controls
+- guarded promotion/rollback controls
 
 ### Contract
 
@@ -189,6 +203,22 @@ Displays:
 - horizon bars/minutes
 - sequence window config
 - full feature column order
+
+### API Guide
+
+Uses:
+
+```text
+GET /help/endpoints
+```
+
+Displays grouped endpoint explanations directly from the API service:
+
+- authentication rules
+- purpose of each endpoint
+- expected input contract
+- output contract
+- operational notes for sequence and live-candle inference
 
 ### Reports
 
@@ -230,6 +260,11 @@ list_models()
 model_metadata(model_name)
 warmup_model(model_name)
 reload_model(model_name)
+registry()
+registry_champion()
+promote_model(model_name, reason)
+rollback_registry(reason)
+endpoint_help()
 candle_example(model_name)
 predict_sequence_index(index, model_name)
 predict(payload)

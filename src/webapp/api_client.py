@@ -14,6 +14,15 @@ class VolatilityAPIClient:
     def deep_health(self) -> Dict[str, Any]:
         return self._get("/health/deep")
 
+    def endpoint_help(self) -> Dict[str, Any]:
+        return self._get("/help/endpoints")
+
+    def registry(self) -> Dict[str, Any]:
+        return self._get("/registry")
+
+    def registry_champion(self) -> Dict[str, Any]:
+        return self._get("/registry/champion")
+
     def list_models(self):
         return self._get("/models")
 
@@ -25,6 +34,15 @@ class VolatilityAPIClient:
 
     def reload_model(self, model_name: str):
         return self._post(f"/models/{model_name}/reload", {})
+
+    def promote_model(self, model_name: str, reason: str):
+        return self._post(
+            "/admin/registry/promote",
+            {"model_name": model_name, "reason": reason},
+        )
+
+    def rollback_registry(self, reason: str):
+        return self._post("/admin/registry/rollback", {"reason": reason})
 
     def candle_example(self, model_name: Optional[str] = None):
         params = {"model_name": model_name} if model_name else None

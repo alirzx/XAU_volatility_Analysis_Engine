@@ -70,7 +70,14 @@ def safe_api_call(label, fn):
         return fn()
     except requests.HTTPError as exc:
         detail = exc.response.text if exc.response is not None else str(exc)
-        st.error(f"{label} failed: {detail}")
+        if exc.response is not None and exc.response.status_code == 401:
+            st.error(
+                f"{label} failed: unauthorized. Set XAU_WEBAPP_API_KEY to the "
+                "same value as the API process XAU_API_KEY, or leave both empty "
+                "for local unauthenticated mode."
+            )
+        else:
+            st.error(f"{label} failed: {detail}")
     except Exception as exc:
         st.error(f"{label} failed: {exc}")
     return None
@@ -469,6 +476,117 @@ def render_model_operations(client, selected_model, models, health, deep_health)
     render_metrics_chart(models)
 
 
+def render_registry_panel(client, models):
+    st.subheader("Production Registry")
+    registry = safe_api_call("Load registry", client.registry)
+    champion = safe_api_call("Load registry champion", client.registry_champion)
+
+    if not registry:
+        st.info("The API registry endpoint is not available.")
+        return
+
+    cols = st.columns(4)
+    cols[0].metric("Champion", registry.get("champion", "n/a"))
+    cols[1].metric("Candidate", registry.get("candidate") or "n/a")
+    cols[2].metric("Archived", len(registry.get("archived") or []))
+    cols[3].metric("Updated", str(registry.get("updated_at") or "n/a")[:19])
+
+    st.caption(registry.get("promotion_reason", ""))
+
+    model_rows = []
+    for name, details in (registry.get("models") or {}).items():
+        model_rows.append(
+            {
+                "model": name,
+                "status": details.get("status"),
+                "type": details.get("model_type"),
+                "target": details.get("target"),
+                "horizon_min": details.get("horizon_minutes"),
+                "features": details.get("feature_count"),
+                "hash": (details.get("model_hash") or "")[:12],
+            }
+        )
+    if model_rows:
+        st.dataframe(pd.DataFrame(model_rows), use_container_width=True, hide_index=True)
+
+    if champion:
+        with st.expander("Champion Contract"):
+            st.json(champion)
+
+    with st.expander("Registry Admin Controls"):
+        st.warning(
+            "Promotion changes the API default model for requests without model_name. "
+            "Use it only after validation/test review."
+        )
+        model_names = [m["name"] for m in models]
+        target_model = st.selectbox(
+            "Promotion target",
+            model_names,
+            key="registry_promotion_target",
+        )
+        reason = st.text_input(
+            "Promotion reason",
+            value="Manual promotion from Streamlit operations dashboard",
+        )
+        left, right = st.columns(2)
+        with left:
+            if st.button("Promote Model"):
+                result = safe_api_call(
+                    "Promote registry model",
+                    lambda: client.promote_model(target_model, reason),
+                )
+                if result:
+                    st.success(f"Promoted champion: {result['champion']}")
+                    st.json(result)
+        with right:
+            rollback_reason = st.text_input(
+                "Rollback reason",
+                value="Manual rollback from Streamlit operations dashboard",
+            )
+            if st.button("Rollback Champion"):
+                result = safe_api_call(
+                    "Rollback registry champion",
+                    lambda: client.rollback_registry(rollback_reason),
+                )
+                if result:
+                    st.success(f"Current champion: {result['champion']}")
+                    st.json(result)
+
+
+def render_endpoint_guide(client):
+    guide = safe_api_call("Load endpoint guide", client.endpoint_help)
+    if not guide:
+        return
+
+    auth = guide.get("authentication", {})
+    st.subheader("Authentication")
+    cols = st.columns(4)
+    cols[0].metric("Header", auth.get("header", "X-API-Key"))
+    cols[1].metric("API Env", "XAU_API_KEY")
+    cols[2].metric("Web App Env", "XAU_WEBAPP_API_KEY")
+    cols[3].metric("Local Disable", "both empty")
+    st.caption(auth.get("swagger", ""))
+
+    for group in guide.get("groups", []):
+        st.subheader(group.get("category", "Endpoints"))
+        st.caption(group.get("description", ""))
+        rows = []
+        for endpoint in group.get("endpoints", []):
+            rows.append(
+                {
+                    "method": endpoint.get("method"),
+                    "path": endpoint.get("path"),
+                    "auth": endpoint.get("auth_required"),
+                    "purpose": endpoint.get("purpose"),
+                    "input": endpoint.get("input"),
+                    "output": endpoint.get("output"),
+                    "notes": endpoint.get("notes"),
+                }
+            )
+        if rows:
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+
 def render_contract(client, selected_model):
     metadata = safe_api_call(
         "Load model metadata",
@@ -573,16 +691,22 @@ def main():
         st.success(f"Connected: {health['status']}")
 
         deep_health = safe_api_call("Deep health", client.deep_health)
+        champion = safe_api_call("Registry champion", client.registry_champion)
         models = safe_api_call("List models", client.list_models) or []
         model_names = [m["name"] for m in models]
         if not model_names:
             st.error("No models are available from the API.")
             st.stop()
 
-        default_index = next(
-            (i for i, m in enumerate(models) if m.get("is_default")),
-            0,
-        )
+        champion_name = (champion or {}).get("name")
+        default_index = 0
+        if champion_name in model_names:
+            default_index = model_names.index(champion_name)
+        else:
+            default_index = next(
+                (i for i, m in enumerate(models) if m.get("is_default")),
+                0,
+            )
         selected_model = st.selectbox(
             "Model",
             model_names,
@@ -594,8 +718,15 @@ def main():
         if selected.get("model_hash"):
             st.caption(f"Hash: {selected['model_hash'][:12]}")
 
-    tab_predict, tab_live, tab_ops, tab_contract, tab_reports = st.tabs(
-        ["Inference", "Live Candles", "Models & Ops", "Contract", "Reports"]
+    tab_predict, tab_live, tab_ops, tab_contract, tab_guide, tab_reports = st.tabs(
+        [
+            "Inference",
+            "Live Candles",
+            "Models & Ops",
+            "Contract",
+            "API Guide",
+            "Reports",
+        ]
     )
 
     with tab_predict:
@@ -621,11 +752,17 @@ def main():
         render_raw_candle_mode(client, selected_model)
 
     with tab_ops:
+        render_registry_panel(client, models)
+        st.divider()
         render_model_operations(client, selected_model, models, health, deep_health)
 
     with tab_contract:
         st.subheader("Model Contract")
         render_contract(client, selected_model)
+
+    with tab_guide:
+        st.subheader("Endpoint Guide")
+        render_endpoint_guide(client)
 
     with tab_reports:
         st.subheader("Local Report Artifacts")
