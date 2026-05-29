@@ -181,6 +181,13 @@ ENDPOINT_GROUPS: List[Dict[str, Any]] = [
         "endpoints": [
             _endpoint(
                 "GET",
+                "/market/provider/status",
+                "Check whether the configured market-data provider can return a latest candle.",
+                "Optional query parameters: source, symbol, timeframe.",
+                "Provider readiness status, latest candle when available, or degradation reason.",
+            ),
+            _endpoint(
+                "GET",
                 "/market/buffer/status",
                 "Inspect buffered candle counts, latest timestamps, freshness, and quality state.",
                 "Optional query parameters: symbol, model_name.",
@@ -214,6 +221,14 @@ ENDPOINT_GROUPS: List[Dict[str, Any]] = [
                 '{"symbol": "XAUUSD", "model_name": "champion", "source": "mt5"}',
                 "Forecast response with prediction transform, data status, target contract, model version/hash.",
                 notes="No live forecast runs unless all required timeframes pass quality and freshness checks.",
+            ),
+            _endpoint(
+                "GET",
+                "/forecast/stream",
+                "Emit server-sent live forecast events for real-time clients.",
+                "Query parameters: symbol, model_name, source, refresh_buffer, interval_seconds, iterations.",
+                "text/event-stream events named forecast or error.",
+                notes="Use iterations=0 for an open stream; every forecast event is persisted like /forecast/live.",
             ),
         ],
     },

@@ -35,6 +35,46 @@ class VolatilityAPIClient:
     def reload_model(self, model_name: str):
         return self._post(f"/models/{model_name}/reload", {})
 
+    def provider_status(
+        self,
+        source: Optional[str] = None,
+        symbol: str = "XAUUSD",
+        timeframe: str = "5m",
+    ):
+        return self._get(
+            "/market/provider/status",
+            params={
+                "source": source,
+                "symbol": symbol,
+                "timeframe": timeframe,
+            },
+        )
+
+    def forecast_stream_url(
+        self,
+        symbol: str,
+        model_name: Optional[str] = None,
+        source: Optional[str] = None,
+        refresh_buffer: bool = True,
+        interval_seconds: float = 60.0,
+        iterations: int = 0,
+    ):
+        params = {
+            "symbol": symbol,
+            "model_name": model_name or "champion",
+            "refresh_buffer": str(refresh_buffer).lower(),
+            "interval_seconds": interval_seconds,
+            "iterations": iterations,
+        }
+        if source:
+            params["source"] = source
+        prepared = requests.Request(
+            "GET",
+            f"{self.base_url}/forecast/stream",
+            params=params,
+        ).prepare()
+        return prepared.url
+
     def buffer_status(
         self,
         symbol: Optional[str] = None,

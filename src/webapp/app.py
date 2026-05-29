@@ -499,8 +499,46 @@ def render_live_forecast_panel(client, selected_model):
     )
     refresh = cols[3].checkbox("Refresh first", value=True)
 
-    left, middle, right = st.columns(3)
+    stream_cols = st.columns([1, 1, 2])
+    stream_interval = stream_cols[0].number_input(
+        "Stream seconds",
+        min_value=1,
+        max_value=3600,
+        value=60,
+        step=1,
+    )
+    stream_iterations = stream_cols[1].number_input(
+        "Stream events",
+        min_value=0,
+        max_value=10000,
+        value=0,
+        step=1,
+        help="0 keeps the server-sent event stream open.",
+    )
+    stream_url = client.forecast_stream_url(
+        symbol=symbol,
+        model_name=model_choice,
+        source=source,
+        refresh_buffer=refresh,
+        interval_seconds=float(stream_interval),
+        iterations=int(stream_iterations),
+    )
+    stream_cols[2].text_input("SSE stream URL", value=stream_url)
+
+    left, middle, right, extra = st.columns(4)
     with left:
+        if st.button("Provider Status"):
+            result = safe_api_call(
+                "Load provider status",
+                lambda: client.provider_status(source, symbol, "5m"),
+            )
+            if result:
+                if result.get("status") == "ready":
+                    st.success("Provider ready")
+                else:
+                    st.warning(result.get("reason", "Provider is not ready"))
+                st.json(result)
+    with middle:
         if st.button("Refresh Buffer"):
             result = safe_api_call(
                 "Refresh candle buffer",
@@ -508,7 +546,7 @@ def render_live_forecast_panel(client, selected_model):
             )
             if result:
                 st.json(result)
-    with middle:
+    with right:
         if st.button("Buffer Status"):
             result = safe_api_call(
                 "Load buffer status",
@@ -516,7 +554,7 @@ def render_live_forecast_panel(client, selected_model):
             )
             if result:
                 st.json(result)
-    with right:
+    with extra:
         if st.button("Run Live Forecast", type="primary"):
             result = safe_api_call(
                 "Live forecast",

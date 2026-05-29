@@ -582,10 +582,12 @@ GET  /predict/from-candles/example
 Market buffer and production live forecast:
 
 ```text
+GET  /market/provider/status
 GET  /market/buffer/status
 POST /market/buffer/refresh
 GET  /market/buffer/latest
 POST /forecast/live
+GET  /forecast/stream
 ```
 
 Prediction history and monitoring:
@@ -673,6 +675,15 @@ Invoke-RestMethod `
   -Body '{"symbol":"XAUUSD","model_name":"champion","source":"csv_replay","refresh_buffer":true}'
 ```
 
+Real-time stream clients can use:
+
+```text
+GET /forecast/stream?symbol=XAUUSD&model_name=champion&source=mt5&interval_seconds=60&iterations=0
+```
+
+The stream returns server-sent events. Each successful event is persisted to
+SQLite just like `/forecast/live`.
+
 Freshness and retention rules are configured in:
 
 ```text
@@ -758,7 +769,7 @@ http://localhost:8501
 Dashboard tabs:
 
 - `Inference`: stored sequence and feature-window JSON predictions.
-- `Live Candles`: provider-backed `/forecast/live`, buffer refresh/status, and manual `/predict/from-candles`.
+- `Live Candles`: provider readiness, provider-backed `/forecast/live`, SSE stream URL, buffer refresh/status, and manual `/predict/from-candles`.
 - `Models & Ops`: registry state, deep health, latency summary, model warmup/reload, model metrics.
 - `Monitoring`: SQLite prediction history, drift warnings, delayed-label job, live performance.
 - `Contract`: target, feature columns, sequence windows, version, hash.

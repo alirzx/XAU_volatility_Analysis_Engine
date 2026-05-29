@@ -140,6 +140,17 @@ class LiveForecastRequest(BufferRefreshRequest):
     )
 
 
+class ForecastStreamRequest(BufferRefreshRequest):
+    refresh_buffer: bool = True
+    interval_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
+    iterations: int = Field(
+        default=1,
+        ge=0,
+        le=10000,
+        description="Number of events to emit. Use 0 for an open-ended stream.",
+    )
+
+
 class LabelRunRequest(BaseModel):
     limit: int = Field(default=100, ge=1, le=5000)
     source: Optional[str] = Field(

@@ -150,10 +150,12 @@ GET  /predict/from-candles/example
 Market buffer and live forecast:
 
 ```text
+GET  /market/provider/status
 GET  /market/buffer/status
 POST /market/buffer/refresh
 GET  /market/buffer/latest
 POST /forecast/live
+GET  /forecast/stream
 ```
 
 Monitoring and delayed labels:
@@ -351,6 +353,13 @@ Invoke-RestMethod `
   -Uri "http://127.0.0.1:8000/market/buffer/status?symbol=XAUUSD&model_name=champion"
 ```
 
+Check provider readiness:
+
+```powershell
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/market/provider/status?symbol=XAUUSD&timeframe=5m&source=csv_replay"
+```
+
 The buffer rejects live inference when:
 
 - required timeframe is missing
@@ -391,6 +400,15 @@ Response includes:
 - regime
 - per-timeframe candle counts and freshness state
 - `actual_target_available=false` for real live forecasts
+
+Server-sent event stream:
+
+```text
+GET /forecast/stream?symbol=XAUUSD&model_name=champion&source=mt5&interval_seconds=60&iterations=0
+```
+
+Events are emitted as `text/event-stream`. Each successful forecast event is
+persisted to the prediction database, the same as `POST /forecast/live`.
 
 Every successful live forecast is also persisted to SQLite:
 

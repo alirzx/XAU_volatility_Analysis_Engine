@@ -1,10 +1,37 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from src.api.schemas import BufferRefreshRequest
+from src.market_data.provider_factory import build_market_data_provider
 from src.streaming.stream_state import get_live_stream_state
 
 
 router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get("/provider/status")
+def provider_status(
+    source: str | None = Query(default=None),
+    symbol: str = Query(default="XAUUSD"),
+    timeframe: str = Query(default="5m"),
+):
+    try:
+        provider = build_market_data_provider(source)
+        latest = provider.latest_candle(symbol=symbol, timeframe=timeframe)
+        return {
+            "status": "ready",
+            "source": source,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "latest_candle": latest.model_dump(mode="json"),
+        }
+    except Exception as exc:
+        return {
+            "status": "degraded",
+            "source": source,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "reason": str(exc),
+        }
 
 
 @router.get("/buffer/status")

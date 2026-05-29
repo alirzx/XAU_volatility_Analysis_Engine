@@ -141,6 +141,8 @@ Uses:
 
 ```text
 POST /forecast/live
+GET  /forecast/stream
+GET  /market/provider/status
 GET  /market/buffer/status
 POST /market/buffer/refresh
 GET  /predict/from-candles/example
@@ -150,6 +152,8 @@ POST /predict/from-candles
 The provider-backed live forecast panel is the production path. It requests the
 API to fetch candles from the configured market-data provider, refresh the
 rolling buffer, validate candle quality/freshness, build features, and predict.
+It also exposes provider readiness and a server-sent event stream URL for
+real-time clients.
 
 The manual raw-candle panel remains available for debugging external feeds. The
 `Load API Example Payload` button requests a valid payload from the API with
@@ -304,6 +308,8 @@ buffer_status(symbol, model_name)
 refresh_buffer(symbol, model_name, source)
 latest_buffer(symbol, model_name)
 live_forecast(symbol, model_name, source, refresh_buffer)
+provider_status(source, symbol, timeframe)
+forecast_stream_url(symbol, model_name, source, refresh_buffer, interval_seconds, iterations)
 monitoring_live(limit)
 monitoring_drift(limit)
 monitoring_performance(limit)
