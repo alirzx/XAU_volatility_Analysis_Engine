@@ -18,6 +18,8 @@ model registry + model bundle
 
 The API is the only runtime component that loads PyTorch checkpoints and scalers. The Streamlit app is only a REST client.
 
+The service is deliberately contract-heavy. It loads the model checkpoint, model YAML, scaler, feature column list, target spec, and sequence metadata from the selected model bundle. A request that cannot satisfy that bundle contract should fail early instead of producing a silent bad forecast.
+
 ---
 
 ## Run
@@ -407,6 +409,31 @@ Provider status:
 GET /market/provider/status?symbol=XAUUSD&timeframe=5m&source=csv_replay
 ```
 
+MT5 provider requirements:
+
+```text
+XAU_MARKET_DATA_PROVIDER=mt5
+XAU_MT5_TERMINAL_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+XAU_MT5_LOGIN=12345678
+XAU_MT5_PASSWORD=your-password
+XAU_MT5_SERVER=Broker-Demo
+XAU_MT5_USE_CLOSED_CANDLES=true
+```
+
+The API uses the installed `MetaTrader5` Python package to communicate with a
+running local MetaTrader 5 terminal. The terminal must be connected to a broker
+server and should be logged in to a demo or live account. Symbol names are
+broker-specific; test with `/market/provider/status` before live forecasting.
+
+`XAU_MT5_USE_CLOSED_CANDLES=true` makes the provider skip the still-forming
+current candle and request the latest completed bars.
+
+The API does not create an MT5 account and does not connect directly to a broker
+without the terminal. The normal production setup is: install MT5, log in to a
+broker demo or live account, keep the terminal running, then run the API process
+on the same machine. If credentials are supplied through `.env`, the provider
+will attempt `mt5.login(...)`; otherwise it uses the existing terminal session.
+
 Buffer refresh:
 
 ```text
@@ -497,6 +524,11 @@ SQLite path:
 data/runtime/predictions.db
 ```
 
+SQLite is available through Python's standard `sqlite3` module, so no pip
+installation is required. The database is intentionally local and simple for the
+first production stage. It gives the API a queryable forecast history without
+requiring Postgres infrastructure yet.
+
 Migration:
 
 ```text
@@ -516,6 +548,11 @@ Each live forecast writes:
 - regime
 - request ID
 - input snapshot path
+
+This row is first written when the prediction is made. At that point
+`label_available=0` because the future 4-hour target is not known yet. The
+delayed labeling job later updates the same row with `actual_target`, `error`,
+`absolute_error`, and `squared_error`.
 
 Snapshots:
 

@@ -28,6 +28,8 @@ The dashboard is designed for:
 - production monitoring
 - delayed-label job execution
 
+In production use, the app should be treated as an operator console. It helps a user verify that the API is healthy, the correct model is active, the market-data provider is connected, the rolling candle buffer is fresh, and live predictions are being persisted and monitored.
+
 ---
 
 ## Run
@@ -237,6 +239,25 @@ fetch provider candles
 -> persist forecast to SQLite
 ```
 
+For MT5 live mode, the machine running the API needs:
+
+```text
+MetaTrader 5 desktop terminal installed
+MetaTrader5 Python package installed in the venv
+broker demo/live account logged in, or login/server/password in .env
+correct broker-specific gold symbol name
+terminal running while the API is running
+```
+
+Use `Provider Status` first. A degraded response usually means the terminal is
+closed, the account is not connected, the symbol name is wrong, or MT5 is not
+authorized.
+
+The Streamlit app does not connect to MT5 directly. It asks the API to check MT5
+provider readiness. This keeps broker credentials and terminal interaction in
+the backend service, while the dashboard only displays readiness, forecast, and
+monitoring results.
+
 SSE stream URL example:
 
 ```text
@@ -319,6 +340,11 @@ Displays:
 - delayed-label job controls
 
 The delayed-label job is useful after the forecast horizon has matured. For the current target, that means predictions become labelable after 240 minutes.
+
+The monitoring tab reads from the SQLite prediction store. New forecasts appear
+there after `/forecast/live` or `/forecast/stream` produces successful events.
+Rows start as unlabeled and become labeled after the delayed-label job can fetch
+the future candles required to rebuild the target.
 
 ---
 

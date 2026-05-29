@@ -1,6 +1,6 @@
 # XAUUSD Volatility Forecasting Platform
 
-a Production-oriented training, evaluation, inference, monitoring, and live-market operations platform for forecasting future realized volatility of XAUUSD.
+Production-oriented research, training, evaluation, inference, monitoring, and live-market operations platform for forecasting future realized volatility of XAUUSD.
 
 The project forecasts volatility expansion/contraction, not price direction. The production model predicts log-relative future realized volatility over the next 4 hours from causal multi-timeframe OHLCV feature windows.
 
@@ -75,6 +75,8 @@ Primary guarantees:
 - Live forecasts are blocked when market data is stale, invalid, incomplete, or insufficient.
 - Production default model is resolved through the formal model registry.
 - Live predictions are persisted to SQLite for audit, delayed labels, and monitoring.
+
+The project is designed around explicit contracts. Data pipelines produce a fixed feature and target definition, training exports that definition into model bundles, and the API refuses inputs that do not match the bundle. This is especially important in financial ML because the most dangerous failures are often silent: a wrong scaler, wrong feature order, stale candle, or wrong horizon can produce confident but unusable forecasts.
 
 ---
 
@@ -569,6 +571,37 @@ XAU_MARKET_DATA_PROVIDER=csv_replay
 XAU_CSV_REPLAY_PATHS=5m=data/raw/xau_5m.csv;15m=data/raw/xau_15m.csv;1h=data/raw/xau_1h.csv
 ```
 
+MT5 `.env` example:
+
+```text
+XAU_MARKET_DATA_PROVIDER=mt5
+XAU_MT5_TERMINAL_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+XAU_MT5_LOGIN=12345678
+XAU_MT5_PASSWORD=your-password
+XAU_MT5_SERVER=Broker-Demo
+XAU_MT5_USE_CLOSED_CANDLES=true
+```
+
+MT5 workflow requirements:
+
+```text
+1. Install MetaTrader 5 desktop terminal.
+2. Open a broker demo or live account.
+3. Log in inside the terminal, or provide XAU_MT5_LOGIN/PASSWORD/SERVER.
+4. Confirm the broker's gold symbol name, such as XAUUSD, XAUUSDm, GOLD, or XAUUSD.a.
+5. Keep the terminal running while the API is running.
+6. Set XAU_MARKET_DATA_PROVIDER=mt5.
+7. Use /market/provider/status before /forecast/live.
+```
+
+The Python `MetaTrader5` package talks to the local MT5 terminal. It does not fetch broker data from the internet by itself. In practice, you usually need a logged-in demo or live account. Some terminals expose a small amount of public history before login, but production use should assume a valid broker session is required.
+
+The MT5 provider fetches closed candles by default (`XAU_MT5_USE_CLOSED_CANDLES=true`). This avoids sending the still-forming current candle into the model.
+
+In live MT5 mode, the API process is not a broker server. It is a local client of the running MT5 terminal. The terminal handles broker connectivity, account authorization, and market-history access. The API asks the terminal for recent bars, normalizes them into the internal candle schema, and then passes those candles into the same buffer and feature-building path used by CSV replay. That keeps live and replay behavior aligned.
+
+The broker symbol name is not standardized. One broker may expose gold as `XAUUSD`, another as `XAUUSDm`, `GOLD`, or `XAUUSD.a`. Always call `/market/provider/status` before live forecasting. If the provider is degraded, fix terminal login, server connection, or symbol naming before running `/forecast/live`.
+
 Rolling live buffer:
 
 ```text
@@ -609,6 +642,8 @@ GET /forecast/stream?symbol=XAUUSD&model_name=champion&source=mt5&interval_secon
 ```
 
 `iterations=0` keeps the stream open. Each successful stream event is persisted to SQLite like a normal live forecast.
+
+The stream endpoint is intended for dashboards, monitoring workers, and downstream services that need continuous forecasts. It emits server-sent events rather than WebSockets, which keeps the first production streaming path simple: normal HTTP clients can subscribe, reconnect, and process one JSON forecast event at a time.
 
 ---
 
@@ -744,6 +779,10 @@ data/runtime/input_snapshots/
 ```
 
 This provides queryable forecast history, request debugging, delayed labels, and live monitoring.
+
+SQLite is used as the first production persistence layer because it requires no external service and is included with Python through `sqlite3`. There is nothing to install with pip for SQLite. For a single-machine research or pilot deployment, this is enough to track forecasts, delayed labels, and drift. For multi-worker or server deployments, the same repository pattern should later move to Postgres or TimescaleDB.
+
+Every successful `/forecast/live` response and every successful `/forecast/stream` forecast event creates one row. Initially the row has no `actual_target` because the forecast horizon has not completed yet. After the delayed label job runs, that same row is updated with the realized target and error metrics. This turns the live system from a pure predictor into an auditable measurement loop.
 
 ---
 
