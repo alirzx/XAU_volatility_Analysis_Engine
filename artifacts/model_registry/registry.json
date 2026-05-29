@@ -1,13 +1,13 @@
 {
     "champion": "bidirectional_multibranch_lstm",
-    "candidate": "multibranch_lstm",
+    "candidate": "transformer",
     "archived": [
         "tcn",
         "transformer"
     ],
-    "updated_at": "2026-05-29T00:00:00Z",
-    "promotion_reason": "Best validation ranking; test reviewed manually",
-    "previous_champion": null,
+    "updated_at": "2026-05-29T10:07:34Z",
+    "promotion_reason": "Manual promotion from Streamlit operations dashboard",
+    "previous_champion": "bidirectional_multibranch_lstm",
     "models": {
         "bidirectional_multibranch_lstm": {
             "status": "champion",
@@ -17,17 +17,21 @@
             "horizon_bars": 48,
             "horizon_minutes": 240,
             "master_timeframe": "5m",
-            "feature_count": 19
+            "feature_count": 19,
+            "model_hash": null,
+            "model_version": null
         },
         "multibranch_lstm": {
-            "status": "candidate",
+            "status": "registered",
             "bundle_path": "artifacts/model_bundles/multibranch_lstm",
             "model_type": "multi",
             "target": "log_relative_future_realized_volatility",
             "horizon_bars": 48,
             "horizon_minutes": 240,
             "master_timeframe": "5m",
-            "feature_count": 19
+            "feature_count": 19,
+            "model_hash": null,
+            "model_version": null
         },
         "tcn": {
             "status": "archived",
@@ -37,17 +41,21 @@
             "horizon_bars": 48,
             "horizon_minutes": 240,
             "master_timeframe": "5m",
-            "feature_count": 19
+            "feature_count": 19,
+            "model_hash": null,
+            "model_version": null
         },
         "transformer": {
-            "status": "archived",
+            "status": "candidate",
             "bundle_path": "artifacts/model_bundles/transformer",
             "model_type": "single",
             "target": "log_relative_future_realized_volatility",
             "horizon_bars": 48,
             "horizon_minutes": 240,
             "master_timeframe": "5m",
-            "feature_count": 19
+            "feature_count": 19,
+            "model_hash": null,
+            "model_version": null
         }
     }
 }
