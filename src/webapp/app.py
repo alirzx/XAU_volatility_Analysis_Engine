@@ -441,6 +441,96 @@ def render_raw_candle_mode(client, selected_model):
             render_prediction_response(response)
 
 
+def render_live_forecast_response(response):
+    prediction = response.get("prediction", {})
+    data_status = response.get("data_status", {})
+
+    cols = st.columns(5)
+    cols[0].metric("Symbol", response.get("symbol", "n/a"))
+    cols[1].metric("Model", response.get("model_name", "n/a"))
+    cols[2].metric("Status", response.get("model_status", "n/a"))
+    cols[3].metric("Raw", f"{prediction.get('raw', 0.0):.6f}")
+    cols[4].metric("Regime", prediction.get("regime", "n/a"))
+
+    pct_cols = st.columns(3)
+    pct_cols[0].metric(
+        "Vol Ratio",
+        f"{prediction.get('volatility_ratio', 0.0):.4f}x",
+    )
+    pct_cols[1].metric(
+        "Vol Change",
+        f"{prediction.get('volatility_change_pct', 0.0):+.2f}%",
+    )
+    pct_cols[2].metric("Fresh Data", str(data_status.get("fresh", False)))
+
+    rows = []
+    for timeframe, status in (data_status.get("timeframes") or {}).items():
+        rows.append(
+            {
+                "timeframe": timeframe,
+                "candles": status.get("candles"),
+                "required": status.get("required"),
+                "latest": status.get("latest"),
+                "fresh": status.get("fresh"),
+                "status": status.get("status"),
+                "reason": status.get("reason"),
+            }
+        )
+    if rows:
+        st.markdown("#### Data Status")
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    with st.expander("Full Live Forecast Response"):
+        st.json(response)
+
+
+def render_live_forecast_panel(client, selected_model):
+    st.markdown("#### Provider-Backed Live Forecast")
+    cols = st.columns([1, 1, 1, 1])
+    symbol = cols[0].text_input("Symbol", value=os.getenv("XAU_SYMBOL", "XAUUSD"))
+    source = cols[1].text_input(
+        "Source",
+        value=os.getenv("XAU_MARKET_DATA_PROVIDER", "csv_replay"),
+    )
+    model_choice = cols[2].selectbox(
+        "Live model",
+        ["champion", selected_model],
+        index=0,
+    )
+    refresh = cols[3].checkbox("Refresh first", value=True)
+
+    left, middle, right = st.columns(3)
+    with left:
+        if st.button("Refresh Buffer"):
+            result = safe_api_call(
+                "Refresh candle buffer",
+                lambda: client.refresh_buffer(symbol, model_choice, source),
+            )
+            if result:
+                st.json(result)
+    with middle:
+        if st.button("Buffer Status"):
+            result = safe_api_call(
+                "Load buffer status",
+                lambda: client.buffer_status(symbol, model_choice),
+            )
+            if result:
+                st.json(result)
+    with right:
+        if st.button("Run Live Forecast", type="primary"):
+            result = safe_api_call(
+                "Live forecast",
+                lambda: client.live_forecast(
+                    symbol=symbol,
+                    model_name=model_choice,
+                    source=source,
+                    refresh_buffer=refresh,
+                ),
+            )
+            if result:
+                render_live_forecast_response(result)
+
+
 def render_model_operations(client, selected_model, models, health, deep_health):
     st.subheader("Operations")
     render_health_panel(health, deep_health)
@@ -744,11 +834,14 @@ def main():
     with tab_live:
         st.subheader("Live Candle Prediction")
         st.markdown(
-            '<p class="small-muted">Use the API example generator for a valid '
-            "payload, then replace the candles with real broker/feed OHLCV "
-            "history before production use.</p>",
+            '<p class="small-muted">Use provider-backed live forecasts for the '
+            "production path. The manual candle payload remains available for "
+            "debugging and external feed integration tests.</p>",
             unsafe_allow_html=True,
         )
+        render_live_forecast_panel(client, selected_model)
+        st.divider()
+        st.markdown("#### Manual Raw Candle Payload")
         render_raw_candle_mode(client, selected_model)
 
     with tab_ops:

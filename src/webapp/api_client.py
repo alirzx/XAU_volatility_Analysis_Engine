@@ -35,6 +35,60 @@ class VolatilityAPIClient:
     def reload_model(self, model_name: str):
         return self._post(f"/models/{model_name}/reload", {})
 
+    def buffer_status(
+        self,
+        symbol: Optional[str] = None,
+        model_name: Optional[str] = None,
+    ):
+        params = {}
+        if symbol:
+            params["symbol"] = symbol
+        if model_name:
+            params["model_name"] = model_name
+        return self._get("/market/buffer/status", params=params or None)
+
+    def refresh_buffer(
+        self,
+        symbol: str,
+        model_name: Optional[str] = None,
+        source: Optional[str] = None,
+    ):
+        return self._post(
+            "/market/buffer/refresh",
+            {
+                "symbol": symbol,
+                "model_name": model_name or "champion",
+                "source": source,
+            },
+        )
+
+    def latest_buffer(
+        self,
+        symbol: str,
+        model_name: Optional[str] = None,
+    ):
+        return self._get(
+            "/market/buffer/latest",
+            params={"symbol": symbol, "model_name": model_name or "champion"},
+        )
+
+    def live_forecast(
+        self,
+        symbol: str,
+        model_name: Optional[str] = None,
+        source: Optional[str] = None,
+        refresh_buffer: bool = True,
+    ):
+        return self._post(
+            "/forecast/live",
+            {
+                "symbol": symbol,
+                "model_name": model_name or "champion",
+                "source": source,
+                "refresh_buffer": refresh_buffer,
+            },
+        )
+
     def promote_model(self, model_name: str, reason: str):
         return self._post(
             "/admin/registry/promote",

@@ -556,6 +556,7 @@ Health and operations:
 ```text
 GET  /health
 GET  /health/deep
+GET  /help/endpoints
 GET  /registry
 GET  /registry/champion
 GET  /models
@@ -576,6 +577,15 @@ POST /predict/batch
 POST /predict/sequence-index
 POST /predict/from-candles
 GET  /predict/from-candles/example
+```
+
+Market buffer and production live forecast:
+
+```text
+GET  /market/buffer/status
+POST /market/buffer/refresh
+GET  /market/buffer/latest
+POST /forecast/live
 ```
 
 Runtime observability:
@@ -625,9 +635,9 @@ multi-branch model:
 Minimum raw candles for the default multi-branch model:
 
 ```text
-5m  : 48 rolling bars + 64 sequence rows = 112 candles
-15m : 48 rolling bars + 32 sequence rows = 80 candles
-1h  : 48 rolling bars + 16 sequence rows = 64 candles
+5m  : 48 rolling bars + 64 sequence rows = 112 minimum, 240 retained
+15m : 48 rolling bars + 32 sequence rows = 80 minimum, 160 retained
+1h  : 48 rolling bars + 16 sequence rows = 64 minimum, 120 retained
 ```
 
 Each candle:
@@ -642,6 +652,25 @@ Each candle:
   "volume": 100.0
 }
 ```
+
+Provider-backed live forecast:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/forecast/live `
+  -ContentType "application/json" `
+  -Body '{"symbol":"XAUUSD","model_name":"champion","source":"csv_replay","refresh_buffer":true}'
+```
+
+Freshness and retention rules are configured in:
+
+```text
+configs/runtime/freshness.yaml
+```
+
+No live forecast runs unless all required timeframes pass candle count,
+freshness, monotonic timestamp, completeness, and OHLCV quality checks.
 
 ---
 
@@ -705,9 +734,10 @@ http://localhost:8501
 Dashboard tabs:
 
 - `Inference`: stored sequence and feature-window JSON predictions.
-- `Live Candles`: generate valid candle payloads and call `/predict/from-candles`.
-- `Models & Ops`: deep health, latency summary, model warmup/reload, model metrics.
+- `Live Candles`: provider-backed `/forecast/live`, buffer refresh/status, and manual `/predict/from-candles`.
+- `Models & Ops`: registry state, deep health, latency summary, model warmup/reload, model metrics.
 - `Contract`: target, feature columns, sequence windows, version, hash.
+- `API Guide`: endpoint help rendered from `/help/endpoints`.
 - `Reports`: browse local plots and CSV report artifacts.
 
 The web app is a REST client. It does not import or execute PyTorch models directly.

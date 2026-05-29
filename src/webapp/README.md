@@ -140,21 +140,39 @@ XAU_VOLATILITY_REGIME_NEUTRAL_PCT
 Uses:
 
 ```text
+POST /forecast/live
+GET  /market/buffer/status
+POST /market/buffer/refresh
 GET  /predict/from-candles/example
 POST /predict/from-candles
 ```
 
-The `Load API Example Payload` button requests a valid payload from the API with enough candles for the selected model.
+The provider-backed live forecast panel is the production path. It requests the
+API to fetch candles from the configured market-data provider, refresh the
+rolling buffer, validate candle quality/freshness, build features, and predict.
+
+The manual raw-candle panel remains available for debugging external feeds. The
+`Load API Example Payload` button requests a valid payload from the API with
+enough candles for the selected model.
 
 For real market use, replace the generated candles with real OHLCV history from a broker/feed. The endpoint requires valid ISO timestamps and enough raw candles for rolling features plus model windows.
 
 Minimum default multi-branch history:
 
 ```text
-5m  : 112 candles
-15m : 80 candles
-1h  : 64 candles
+5m  : 112 candles minimum, 240 retained by default
+15m : 80 candles minimum, 160 retained by default
+1h  : 64 candles minimum, 120 retained by default
 ```
+
+Freshness defaults are configured in:
+
+```text
+configs/runtime/freshness.yaml
+```
+
+The live forecast path rejects stale, incomplete, invalid, missing, or
+insufficient candle data before running the model.
 
 ### Models & Ops
 
@@ -260,6 +278,10 @@ list_models()
 model_metadata(model_name)
 warmup_model(model_name)
 reload_model(model_name)
+buffer_status(symbol, model_name)
+refresh_buffer(symbol, model_name, source)
+latest_buffer(symbol, model_name)
+live_forecast(symbol, model_name, source, refresh_buffer)
 registry()
 registry_champion()
 promote_model(model_name, reason)
