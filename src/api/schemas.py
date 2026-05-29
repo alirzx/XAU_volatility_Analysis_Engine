@@ -22,6 +22,7 @@ class Candle(BaseModel):
 class ModelSummary(BaseModel):
     name: str
     model_type: str
+    status: Optional[str] = None
     is_default: bool = False
     bundle_path: str
     model_version: Optional[str] = None

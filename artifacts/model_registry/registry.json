@@ -1,0 +1,53 @@
+{
+    "champion": "bidirectional_multibranch_lstm",
+    "candidate": "multibranch_lstm",
+    "archived": [
+        "tcn",
+        "transformer"
+    ],
+    "updated_at": "2026-05-29T00:00:00Z",
+    "promotion_reason": "Best validation ranking; test reviewed manually",
+    "previous_champion": null,
+    "models": {
+        "bidirectional_multibranch_lstm": {
+            "status": "champion",
+            "bundle_path": "artifacts/model_bundles/bidirectional_multibranch_lstm",
+            "model_type": "multi",
+            "target": "log_relative_future_realized_volatility",
+            "horizon_bars": 48,
+            "horizon_minutes": 240,
+            "master_timeframe": "5m",
+            "feature_count": 19
+        },
+        "multibranch_lstm": {
+            "status": "candidate",
+            "bundle_path": "artifacts/model_bundles/multibranch_lstm",
+            "model_type": "multi",
+            "target": "log_relative_future_realized_volatility",
+            "horizon_bars": 48,
+            "horizon_minutes": 240,
+            "master_timeframe": "5m",
+            "feature_count": 19
+        },
+        "tcn": {
+            "status": "archived",
+            "bundle_path": "artifacts/model_bundles/tcn",
+            "model_type": "single",
+            "target": "log_relative_future_realized_volatility",
+            "horizon_bars": 48,
+            "horizon_minutes": 240,
+            "master_timeframe": "5m",
+            "feature_count": 19
+        },
+        "transformer": {
+            "status": "archived",
+            "bundle_path": "artifacts/model_bundles/transformer",
+            "model_type": "single",
+            "target": "log_relative_future_realized_volatility",
+            "horizon_bars": 48,
+            "horizon_minutes": 240,
+            "master_timeframe": "5m",
+            "feature_count": 19
+        }
+    }
+}

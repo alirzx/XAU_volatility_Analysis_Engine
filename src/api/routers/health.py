@@ -4,6 +4,7 @@ from src.api.config import settings
 from src.api.services.model_loader import get_model_service
 from src.api.services.model_registry import get_registry
 from src.monitoring.latency import latency_monitor
+from src.model_registry.registry import get_production_registry
 
 
 router = APIRouter(tags=["health"])
@@ -15,7 +16,7 @@ def health():
         "status": "ok",
         "app": settings.app_name,
         "version": settings.version,
-        "default_model": settings.default_model,
+        "default_model": get_production_registry().champion_name(),
     }
 
 
@@ -27,7 +28,7 @@ def deep_health():
     default_model_error = None
 
     try:
-        service = get_model_service(settings.default_model)
+        service = get_model_service(get_production_registry().champion_name())
         default_model_ready = service.model is not None
     except Exception as exc:
         default_model_error = str(exc)

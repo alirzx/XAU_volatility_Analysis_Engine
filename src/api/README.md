@@ -66,6 +66,7 @@ Environment variables:
 XAU_API_HOST                   # default: 127.0.0.1
 XAU_API_PORT                   # default: 8000
 XAU_DEFAULT_MODEL              # default: bidirectional_multibranch_lstm
+XAU_MODEL_REGISTRY_PATH        # default: artifacts/model_registry/registry.json
 XAU_ARTIFACT_ROOT              # default: artifacts/model_bundles
 XAU_EVALUATION_ROOT            # default: artifacts/evaluation
 XAU_SEQUENCE_ROOT              # default: data/sequences
@@ -92,6 +93,8 @@ Health and registry:
 ```text
 GET  /health
 GET  /health/deep
+GET  /registry
+GET  /registry/champion
 GET  /models
 GET  /models/{model_name}
 ```
@@ -103,6 +106,8 @@ POST /models/{model_name}/warmup
 POST /models/{model_name}/reload
 POST /admin/models/{model_name}/warmup
 POST /admin/models/{model_name}/reload
+POST /admin/registry/promote
+POST /admin/registry/rollback
 ```
 
 Prediction:
@@ -118,6 +123,14 @@ GET  /predict/from-candles/example
 ---
 
 ## Model Bundle Contract
+
+The formal production registry lives at:
+
+```text
+artifacts/model_registry/registry.json
+```
+
+The registry defines champion, candidate, archived models, target contract, horizon, feature count, and bundle path. The API uses this registry to choose the default champion model.
 
 Expected bundle:
 

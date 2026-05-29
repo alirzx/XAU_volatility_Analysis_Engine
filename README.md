@@ -341,6 +341,7 @@ data/
 artifacts/
   models/                       # training checkpoints, gitignored
   model_bundles/                # deployment bundles, gitignored
+  model_registry/               # champion/candidate/archive registry
   evaluation/                   # metrics/predictions/plots, gitignored
   training/                     # training histories/plots, gitignored
 
@@ -353,6 +354,8 @@ src/
   evaluation/                   # metrics, reporting, comparison, plots
   features/                     # feature and target engineering
   inference/                    # script/real-time inference wrappers
+  market_data/                  # provider abstraction for CSV replay and brokers
+  model_registry/               # formal production model registry
   models/                       # model classes and YAML configs
   pipelines/                    # feature and visualization pipelines
   preprocessing/                # leakage-safe scaling utilities
@@ -440,6 +443,7 @@ Main variables:
 | `XAU_WEBAPP_API_BASE_URL` | API URL used by dashboard | `http://127.0.0.1:8000` |
 | `XAU_WEBAPP_API_KEY` | dashboard API key header value | empty |
 | `XAU_DEFAULT_MODEL` | default served model | `bidirectional_multibranch_lstm` |
+| `XAU_MODEL_REGISTRY_PATH` | formal model registry path | `artifacts/model_registry/registry.json` |
 | `XAU_ARTIFACT_ROOT` | model bundle root | `artifacts/model_bundles` |
 | `XAU_EVALUATION_ROOT` | evaluation metrics root | `artifacts/evaluation` |
 | `XAU_SEQUENCE_ROOT` | sequence tensor root | `data/sequences` |
@@ -448,6 +452,8 @@ Main variables:
 | `XAU_GLOBAL_LOG_PATH` | global pipeline log | `logs/global_pipeline.log` |
 | `XAU_API_REQUEST_LOG_PATH` | API request JSONL log | `logs/api_requests.jsonl` |
 | `XAU_PREDICTION_AUDIT_LOG_PATH` | prediction audit JSONL log | `logs/prediction_audit.jsonl` |
+| `XAU_MARKET_DATA_PROVIDER` | market data provider name | `csv_replay` |
+| `XAU_CSV_REPLAY_PATHS` | replay CSV map | empty |
 
 The Python runtime loads `.env` through `src/utils/env.py`. The API settings, logger paths, Streamlit defaults, Docker Compose stack, and shell run scripts all use these values.
 
@@ -550,12 +556,16 @@ Health and operations:
 ```text
 GET  /health
 GET  /health/deep
+GET  /registry
+GET  /registry/champion
 GET  /models
 GET  /models/{model_name}
 POST /models/{model_name}/warmup
 POST /models/{model_name}/reload
 POST /admin/models/{model_name}/warmup
 POST /admin/models/{model_name}/reload
+POST /admin/registry/promote
+POST /admin/registry/rollback
 ```
 
 Prediction:
@@ -704,6 +714,90 @@ The web app is a REST client. It does not import or execute PyTorch models direc
 
 ---
 
+## Production Model Registry
+
+The active production model is governed by:
+
+```text
+artifacts/model_registry/registry.json
+```
+
+The registry defines:
+
+```text
+champion  -> currently served default model
+candidate -> next model under review
+archived  -> available but not promoted models
+```
+
+The API no longer relies on `.env` alone to decide the active production model. `.env` configures where the registry lives, while `registry.json` defines the champion.
+
+Registry modules:
+
+```text
+src/model_registry/registry.py
+src/model_registry/promotion.py
+src/model_registry/schemas.py
+```
+
+Useful endpoints:
+
+```text
+GET  /registry
+GET  /registry/champion
+POST /admin/registry/promote
+POST /admin/registry/rollback
+```
+
+---
+
+## Market Data Providers
+
+The project now includes a provider abstraction for real-market integration:
+
+```text
+src/market_data/base.py
+src/market_data/schemas.py
+src/market_data/csv_replay_provider.py
+src/market_data/mt5_provider.py
+src/market_data/provider_factory.py
+```
+
+Provider interface:
+
+```text
+fetch_historical_candles(symbol, timeframe, limit)
+fetch_candles_between(symbol, timeframe, start, end)
+latest_candle(symbol, timeframe)
+```
+
+Every provider returns normalized candles:
+
+```json
+{
+  "timestamp": "2026-05-29T12:00:00Z",
+  "open": 2341.25,
+  "high": 2342.10,
+  "low": 2338.90,
+  "close": 2340.50,
+  "volume": 1234.0,
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "source": "csv_replay"
+}
+```
+
+CSV replay configuration:
+
+```text
+XAU_MARKET_DATA_PROVIDER=csv_replay
+XAU_CSV_REPLAY_PATHS=5m=data/raw/xau_5m.csv;15m=data/raw/xau_15m.csv;1h=data/raw/xau_1h.csv
+```
+
+MT5 support is provided as a runtime connector stub. It activates only when the `MetaTrader5` package and terminal integration are available.
+
+---
+
 ## Docker Runtime
 
 Build and run API plus Streamlit:
@@ -780,8 +874,10 @@ Already implemented:
 - train/validation/test evaluation
 - model comparison CSVs and final report JSON
 - model bundle contract
+- formal champion/candidate/archive model registry
 - FastAPI service
 - live-candle prediction endpoint
+- CSV replay and MT5 market-data provider abstraction
 - request IDs and latency headers
 - optional API-key auth
 - in-memory rate limiting
@@ -794,9 +890,9 @@ Recommended next production steps:
 
 - add CI for tests, Docker build, API smoke, and Streamlit smoke
 - pin dependency lockfile
-- add real market-data provider adapters such as MT5/OANDA
+- add OANDA and broker WebSocket market-data providers
 - add websocket/streaming prediction mode
-- add model registry/version promotion policy
+- add registry approval workflow and promotion audit trail
 - add drift monitoring and alerting
 - add persistent prediction storage
 - add auth beyond static API key for public deployment

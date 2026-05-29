@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.api.config import settings
+from src.model_registry.registry import get_production_registry
 from src.utils.logger import get_logger
 
 
@@ -26,20 +27,30 @@ class ModelRegistry:
         self.evaluation_root = Path(evaluation_root)
 
     def list_model_names(self) -> List[str]:
-        if not self.artifact_root.exists():
-            return []
+        try:
+            document = get_production_registry().load()
+            return sorted(document.models.keys())
+        except Exception:
+            if not self.artifact_root.exists():
+                return []
 
-        return sorted(
-            [
-                p.name
-                for p in self.artifact_root.iterdir()
-                if p.is_dir() and (p / "metadata.json").exists()
-            ]
-        )
+            return sorted(
+                [
+                    p.name
+                    for p in self.artifact_root.iterdir()
+                    if p.is_dir() and (p / "metadata.json").exists()
+                ]
+            )
 
     def bundle_dir(self, model_name: str) -> Path:
-        model_name = model_name or settings.default_model
-        path = self.artifact_root / model_name
+        if not model_name:
+            model_name = get_production_registry().champion_name()
+
+        try:
+            registered = get_production_registry().model(model_name)
+            path = Path(registered.bundle_path)
+        except Exception:
+            path = self.artifact_root / model_name
 
         if not path.exists():
             raise FileNotFoundError(f"Model bundle not found: {path}")
@@ -75,13 +86,27 @@ class ModelRegistry:
 
     def list_models(self) -> List[Dict[str, Any]]:
         models = []
+        production_registry = None
+        champion = None
+
+        try:
+            production_registry = get_production_registry().load()
+            champion = production_registry.champion
+        except Exception as exc:
+            logger.warning(f"Production registry unavailable: {exc}")
 
         for name in self.list_model_names():
             metadata = self.load_metadata(name)
+            registered = (
+                production_registry.models.get(name)
+                if production_registry and name in production_registry.models
+                else None
+            )
             models.append({
                 "name": name,
                 "model_type": metadata.get("model_type", "unknown"),
-                "is_default": name == settings.default_model,
+                "status": registered.status if registered else "unregistered",
+                "is_default": name == champion,
                 "bundle_path": str(self.bundle_dir(name)),
                 "model_version": metadata.get("model_version") or metadata.get("created_at"),
                 "model_hash": self.model_hash(name),

@@ -14,6 +14,10 @@ class APISettings:
     port: int = env_int("XAU_API_PORT", 8000)
     default_model: str = env_str("XAU_DEFAULT_MODEL", "bidirectional_multibranch_lstm")
     artifact_root: Path = env_path("XAU_ARTIFACT_ROOT", "artifacts/model_bundles")
+    model_registry_path: Path = env_path(
+        "XAU_MODEL_REGISTRY_PATH",
+        "artifacts/model_registry/registry.json",
+    )
     evaluation_root: Path = env_path("XAU_EVALUATION_ROOT", "artifacts/evaluation")
     sequence_root: Path = env_path("XAU_SEQUENCE_ROOT", "data/sequences")
     api_request_log_path: Path = env_path(

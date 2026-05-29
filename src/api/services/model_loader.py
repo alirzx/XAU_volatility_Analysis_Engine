@@ -9,6 +9,7 @@ import yaml
 
 from src.api.config import settings
 from src.api.services.model_registry import get_registry
+from src.model_registry.registry import get_production_registry
 from src.data.scalers.rubost_scaler_pipeline import MultiTimeframeScalerPipeline
 from src.evaluation.target_transforms import transform_log_relative_value
 from src.models.deep_learning.bidirectional_multibranch_lstm import (
@@ -28,7 +29,7 @@ logger = get_logger()
 
 class ForecastModelService:
     def __init__(self, model_name: str, device: Optional[str] = None):
-        self.model_name = model_name or settings.default_model
+        self.model_name = model_name or get_production_registry().champion_name()
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.registry = get_registry()
         self.bundle_dir = self.registry.bundle_dir(self.model_name)

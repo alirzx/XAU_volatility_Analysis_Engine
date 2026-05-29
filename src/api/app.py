@@ -9,6 +9,8 @@ from src.api.routers.admin import router as admin_router
 from src.api.routers.health import router as health_router
 from src.api.routers.models import router as models_router
 from src.api.routers.predictions import router as predictions_router
+from src.api.routers.registry import router as registry_router
+from src.model_registry.registry import get_production_registry
 from src.utils.logger import get_logger
 
 
@@ -38,15 +40,17 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router)
+    app.include_router(registry_router)
     app.include_router(models_router)
     app.include_router(predictions_router)
     app.include_router(admin_router)
 
     @app.on_event("startup")
     def startup_event():
+        champion = get_production_registry().champion_name()
         logger.info(
             f"Starting {settings.app_name} v{settings.version} | "
-            f"default_model={settings.default_model}"
+            f"registry_champion={champion}"
         )
 
     return app
