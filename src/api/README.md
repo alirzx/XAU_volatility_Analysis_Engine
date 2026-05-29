@@ -84,9 +84,34 @@ When `XAU_API_KEY` is set, protected endpoints require:
 X-API-Key: <your-key>
 ```
 
+For local development you can disable auth by leaving both API key values empty:
+
+```text
+XAU_API_KEY=
+XAU_WEBAPP_API_KEY=
+```
+
+For protected local or production-like runs, set both values to the same secret:
+
+```text
+XAU_API_KEY=replace-with-a-long-random-secret
+XAU_WEBAPP_API_KEY=replace-with-a-long-random-secret
+```
+
+The API reads `XAU_API_KEY`. The Streamlit app reads `XAU_WEBAPP_API_KEY`
+and sends it as the `X-API-Key` header. Swagger also exposes an
+`Authorize` button; paste the same key there before calling protected
+endpoints from `/docs`.
+
 ---
 
 ## Endpoints
+
+Endpoint guide:
+
+```text
+GET /help/endpoints
+```
 
 Health and registry:
 
@@ -119,6 +144,10 @@ POST /predict/sequence-index
 POST /predict/from-candles
 GET  /predict/from-candles/example
 ```
+
+`GET /help/endpoints` returns grouped endpoint descriptions, auth rules,
+inputs, outputs, and operational notes. The Streamlit app renders the same
+document in its API Guide tab, so API behavior and dashboard help stay aligned.
 
 ---
 

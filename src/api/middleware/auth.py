@@ -7,6 +7,7 @@ from src.api.config import settings
 
 PUBLIC_PATH_PREFIXES = (
     "/health",
+    "/help",
     "/docs",
     "/redoc",
     "/openapi.json",
