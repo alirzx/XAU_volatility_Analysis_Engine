@@ -1,8 +1,32 @@
 # XAU Volatility Forecasting Web App
 
-Streamlit dashboard for API-driven XAUUSD volatility inference, model diagnostics, operational controls, and local report browsing.
+Streamlit operations dashboard for the XAUUSD volatility forecasting API.
 
-The web app is intentionally a REST client. It does not load PyTorch checkpoints or scalers directly; all inference goes through the FastAPI service.
+The app is intentionally a REST client. It does not load PyTorch checkpoints, scalers, or local model artifacts directly. All inference and operations go through FastAPI.
+
+---
+
+## Role In The Platform
+
+```text
+FastAPI service
+-> Streamlit REST client
+-> inference controls
+-> live market controls
+-> registry operations
+-> monitoring dashboards
+-> report browser
+```
+
+The dashboard is designed for:
+
+- local research inspection
+- model contract review
+- live forecast smoke testing
+- market provider readiness checks
+- rolling buffer operations
+- production monitoring
+- delayed-label job execution
 
 ---
 
@@ -32,7 +56,7 @@ Open:
 http://localhost:8501
 ```
 
-If launching outside the repository root:
+If launching outside repository root:
 
 ```powershell
 $env:PYTHONPATH = "D:\Soorin\AI_Trading_Platform\XAU_Volatility_Forecasting"
@@ -41,9 +65,66 @@ venv\Scripts\streamlit.exe run src\webapp\app.py
 
 ---
 
+## Configuration
+
+The sidebar defaults are read from `.env`:
+
+```text
+XAU_WEBAPP_API_BASE_URL=http://127.0.0.1:8000
+XAU_WEBAPP_API_KEY=
+XAU_WEBAPP_HOST=0.0.0.0
+XAU_WEBAPP_PORT=8501
+XAU_MARKET_DATA_PROVIDER=csv_replay
+```
+
+Create local config:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+API key rule:
+
+```text
+XAU_API_KEY and XAU_WEBAPP_API_KEY must match when API auth is enabled.
+Leave both empty for local no-auth mode.
+```
+
+The app sends:
+
+```text
+X-API-Key: <XAU_WEBAPP_API_KEY>
+```
+
+---
+
+## App Structure
+
+Main files:
+
+```text
+src/webapp/app.py
+src/webapp/api_client.py
+src/webapp/README.md
+```
+
+Dashboard tabs:
+
+```text
+Inference
+Live Candles
+Models & Ops
+Monitoring
+Contract
+API Guide
+Reports
+```
+
+---
+
 ## Connection Sidebar
 
-The sidebar controls:
+Controls:
 
 ```text
 Base URL
@@ -51,136 +132,140 @@ API Key
 Model selector
 ```
 
-Default API URL:
+Startup calls:
 
 ```text
-http://127.0.0.1:8000
+GET /health
+GET /health/deep
+GET /registry/champion
+GET /models
 ```
 
-If the API runs with:
-
-```text
-XAU_API_KEY
-```
-
-set the same value in:
-
-```text
-XAU_WEBAPP_API_KEY
-```
-
-or enter the same key in the sidebar. The app sends it as:
-
-```text
-X-API-Key
-```
-
-For local unauthenticated mode, leave both values empty.
-
-The default sidebar values come from `.env`:
-
-```text
-XAU_WEBAPP_API_BASE_URL=http://127.0.0.1:8000
-XAU_WEBAPP_API_KEY=
-XAU_WEBAPP_HOST=0.0.0.0
-XAU_WEBAPP_PORT=8501
-```
-
-Create local config from the template:
-
-```powershell
-Copy-Item .env.example .env
-```
+The model selector defaults to the registry champion when available.
 
 ---
 
-## Tabs
+## Inference Tab
 
-### Inference
+Modes:
 
-Supports:
+```text
+Stored sequence index
+Feature-window JSON
+```
 
-- `Stored sequence index`
-- `Feature-window JSON`
-
-Stored sequence mode calls:
+Stored sequence mode:
 
 ```text
 POST /predict/sequence-index
 ```
 
-Feature-window mode calls:
+The index is a row in:
+
+```text
+data/sequences/*.npy
+```
+
+It is historical diagnostic data, not live market data. The API can return both prediction and actual target for this mode.
+
+Feature-window mode:
 
 ```text
 POST /predict
 ```
 
-The result panel shows:
+Use this when another service has already built the exact training-compatible tensors.
+
+Displayed output:
 
 - raw model prediction
 - volatility regime
 - transformed volatility ratio
 - transformed volatility percent change
-- target/error when the API has an actual target
+- actual target when available
+- raw error when available
 - request ID
-- raw-space chart
-- market-interpretation chart
-- session prediction history with separate raw and percent-change charts
-- sequence-range diagnostics for checking prediction/target alignment over stored samples
-- full API response
+- raw-space bar chart
+- market-interpretation bar chart
+- session prediction history
+- sequence range diagnostic
+- full API JSON response
 
-Regime labels come from the API response. The neutral band is configured by:
+---
 
-```text
-XAU_VOLATILITY_REGIME_NEUTRAL_PCT
-```
+## Live Candles Tab
 
-### Live Candles
+This tab supports the production live-market workflow and manual debugging.
 
-Uses:
+Production endpoints:
 
 ```text
+GET  /market/provider/status
+POST /market/buffer/refresh
+GET  /market/buffer/status
 POST /forecast/live
 GET  /forecast/stream
-GET  /market/provider/status
-GET  /market/buffer/status
-POST /market/buffer/refresh
+```
+
+Manual endpoint:
+
+```text
 GET  /predict/from-candles/example
 POST /predict/from-candles
 ```
 
-The provider-backed live forecast panel is the production path. It requests the
-API to fetch candles from the configured market-data provider, refresh the
-rolling buffer, validate candle quality/freshness, build features, and predict.
-It also exposes provider readiness and a server-sent event stream URL for
-real-time clients.
-
-The manual raw-candle panel remains available for debugging external feeds. The
-`Load API Example Payload` button requests a valid payload from the API with
-enough candles for the selected model.
-
-For real market use, replace the generated candles with real OHLCV history from a broker/feed. The endpoint requires valid ISO timestamps and enough raw candles for rolling features plus model windows.
-
-Minimum default multi-branch history:
+Operational flow:
 
 ```text
-5m  : 112 candles minimum, 240 retained by default
-15m : 80 candles minimum, 160 retained by default
-1h  : 64 candles minimum, 120 retained by default
+check provider status
+-> refresh rolling buffer
+-> inspect buffer status
+-> run live forecast
+-> use SSE stream URL for continuous forecast clients
 ```
 
-Freshness defaults are configured in:
+Provider status verifies whether the selected provider can return a latest candle.
+
+Live forecast calls the API to:
+
+```text
+fetch provider candles
+-> update rolling buffer
+-> validate freshness and OHLCV quality
+-> build live features
+-> run model inference
+-> persist forecast to SQLite
+```
+
+SSE stream URL example:
+
+```text
+/forecast/stream?symbol=XAUUSD&model_name=champion&source=mt5&interval_seconds=60&iterations=0
+```
+
+`iterations=0` keeps the stream open.
+
+Manual raw candle payload remains useful for testing third-party feed adapters before wiring them into `src/market_data`.
+
+Default live requirements:
+
+```text
+5m  : 112 candles minimum, 240 retained
+15m : 80 candles minimum, 160 retained
+1h  : 64 candles minimum, 120 retained
+```
+
+Freshness policy:
 
 ```text
 configs/runtime/freshness.yaml
 ```
 
-The live forecast path rejects stale, incomplete, invalid, missing, or
-insufficient candle data before running the model.
+---
 
-### Models & Ops
+## Models & Ops Tab
 
-Uses:
+Endpoints:
 
 ```text
 GET  /health
@@ -198,18 +283,21 @@ Displays:
 
 - API status
 - deep health status
-- formal registry champion/candidate/archive state
-- default champion model
-- API version
 - route latency summary
-- model metric cards
-- comparison tables
-- warmup/reload controls
-- guarded promotion/rollback controls
+- registry champion/candidate/archive state
+- model performance cards
+- model comparison tables
+- model warmup control
+- model reload control
+- guarded registry promotion/rollback controls
 
-### Monitoring
+Promotion changes the registry champion used by default production requests. Use it only after validation/test review.
 
-Uses:
+---
+
+## Monitoring Tab
+
+Endpoints:
 
 ```text
 GET  /monitoring/live
@@ -221,17 +309,22 @@ POST /admin/labels/run
 
 Displays:
 
-- SQLite prediction-store counts
+- SQLite prediction-store row count
 - label coverage
-- recent live forecast rows
-- raw and transformed prediction distributions
+- recent forecast rows
+- raw prediction distribution
+- volatility percent-change distribution
 - drift warnings
-- labeled MAE/RMSE/bias after labels mature
+- labeled MAE/RMSE/bias
 - delayed-label job controls
 
-### Contract
+The delayed-label job is useful after the forecast horizon has matured. For the current target, that means predictions become labelable after 240 minutes.
 
-Uses:
+---
+
+## Contract Tab
+
+Endpoint:
 
 ```text
 GET /models/{model_name}
@@ -245,26 +338,35 @@ Displays:
 - model hash
 - target definition
 - horizon bars/minutes
-- sequence window config
+- sequence config
+- full target spec
 - full feature column order
 
-### API Guide
+Use this tab to verify the deployed API is using the same feature and target contract expected by training.
 
-Uses:
+---
+
+## API Guide Tab
+
+Endpoint:
 
 ```text
 GET /help/endpoints
 ```
 
-Displays grouped endpoint explanations directly from the API service:
+Displays service-owned endpoint documentation:
 
-- authentication rules
-- purpose of each endpoint
-- expected input contract
+- authentication rule
+- endpoint purpose
+- expected input
 - output contract
-- operational notes for sequence and live-candle inference
+- operational notes
 
-### Reports
+This keeps the dashboard help aligned with the API instead of duplicating stale text in the app.
+
+---
+
+## Reports Tab
 
 Browses local generated artifacts under:
 
@@ -272,7 +374,7 @@ Browses local generated artifacts under:
 reports/pipeline_visualizations/
 ```
 
-Supported report types:
+Supported files:
 
 - PNG plots
 - CSV tables
@@ -280,16 +382,18 @@ Supported report types:
 Examples:
 
 - raw close distribution
+- raw OHLC boxplot
 - feature correlation matrix
+- target distribution
 - sequence target distribution
 - training validation loss
 - model comparison metrics
 
 ---
 
-## API Client
+## API Client Methods
 
-The dashboard client lives in:
+Client file:
 
 ```text
 src/webapp/api_client.py
@@ -300,26 +404,26 @@ Supported methods:
 ```text
 health()
 deep_health()
+endpoint_help()
+registry()
+registry_champion()
 list_models()
 model_metadata(model_name)
 warmup_model(model_name)
 reload_model(model_name)
+provider_status(source, symbol, timeframe)
 buffer_status(symbol, model_name)
 refresh_buffer(symbol, model_name, source)
 latest_buffer(symbol, model_name)
 live_forecast(symbol, model_name, source, refresh_buffer)
-provider_status(source, symbol, timeframe)
 forecast_stream_url(symbol, model_name, source, refresh_buffer, interval_seconds, iterations)
 monitoring_live(limit)
 monitoring_drift(limit)
 monitoring_performance(limit)
 label_status()
 run_label_job(limit, source)
-registry()
-registry_champion()
 promote_model(model_name, reason)
 rollback_registry(reason)
-endpoint_help()
 candle_example(model_name)
 predict_sequence_index(index, model_name)
 predict(payload)
@@ -344,33 +448,41 @@ API    : http://127.0.0.1:8000
 Web app: http://127.0.0.1:8501
 ```
 
-The web app container mounts:
-
-```text
-./reports:/app/reports:ro
-```
-
 ---
 
 ## Smoke Checks
 
-Compile the app:
+Compile:
 
 ```powershell
 venv\Scripts\python.exe -m py_compile src\webapp\app.py src\webapp\api_client.py
 ```
 
-Run all tests:
+Run tests:
 
 ```powershell
 venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+```
+
+Check API connection from UI:
+
+```text
+Sidebar should show Connected: ok.
+```
+
+Check live setup:
+
+```text
+Live Candles -> Provider Status -> Refresh Buffer -> Buffer Status -> Run Live Forecast
 ```
 
 ---
 
 ## Operational Notes
 
-- The dashboard does not persist prediction history across app restarts.
-- Live-candle payloads are JSON text for now; CSV upload and broker connectors are natural next steps.
-- Model warmup/reload controls call the API; they do not mutate artifacts.
-- Report browsing depends on local `reports/pipeline_visualizations` existing.
+- The dashboard does not run training.
+- The dashboard does not load model checkpoints.
+- Live forecast history is persisted by the API in SQLite, not by Streamlit session state.
+- Session prediction history in the Inference tab is local to the Streamlit session.
+- Provider-backed live forecast is the production path.
+- Manual raw-candle JSON is for debugging and external feed adapter tests.
