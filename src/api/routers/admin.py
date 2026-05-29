@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException
 
-from src.api.schemas import ReloadResponse, WarmupResponse
+from src.api.schemas import LabelRunRequest, ReloadResponse, WarmupResponse
 from src.api.services.model_loader import get_model_service
+from src.labeling.jobs import run_delayed_labeling
 from src.model_registry.promotion import promote_model, rollback_champion
 from src.model_registry.schemas import (
     PromotionRequest,
@@ -76,3 +77,11 @@ def rollback_registry_model(payload: RollbackRequest):
         updated_at=document.updated_at,
         promotion_reason=document.promotion_reason,
     )
+
+
+@router.post("/labels/run")
+def run_labels(payload: LabelRunRequest):
+    try:
+        return run_delayed_labeling(limit=payload.limit, provider_name=payload.source)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

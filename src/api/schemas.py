@@ -140,6 +140,14 @@ class LiveForecastRequest(BufferRefreshRequest):
     )
 
 
+class LabelRunRequest(BaseModel):
+    limit: int = Field(default=100, ge=1, le=5000)
+    source: Optional[str] = Field(
+        default=None,
+        description="Optional provider override for delayed label rebuilding.",
+    )
+
+
 class WarmupResponse(BaseModel):
     model_name: str
     status: str
