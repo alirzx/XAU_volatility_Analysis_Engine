@@ -677,6 +677,85 @@ def render_endpoint_guide(client):
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
+def render_monitoring(client):
+    cols = st.columns([1, 1, 1])
+    limit = cols[0].number_input("Rows", min_value=10, max_value=5000, value=500, step=10)
+    label_limit = cols[1].number_input(
+        "Label job limit",
+        min_value=1,
+        max_value=5000,
+        value=100,
+        step=10,
+    )
+    source = cols[2].text_input(
+        "Label provider",
+        value=os.getenv("XAU_MARKET_DATA_PROVIDER", "csv_replay"),
+    )
+
+    if st.button("Run Delayed Label Job"):
+        result = safe_api_call(
+            "Run delayed label job",
+            lambda: client.run_label_job(int(label_limit), source or None),
+        )
+        if result:
+            st.json(result)
+
+    live = safe_api_call("Load live monitoring", lambda: client.monitoring_live(int(limit)))
+    drift = safe_api_call("Load drift monitoring", lambda: client.monitoring_drift(int(limit)))
+    performance = safe_api_call(
+        "Load performance monitoring",
+        lambda: client.monitoring_performance(int(limit)),
+    )
+
+    if live:
+        st.markdown("#### Live Prediction Store")
+        label_status = live.get("label_status") or {}
+        metric_cols = st.columns(4)
+        metric_cols[0].metric("Rows", live.get("count", 0))
+        metric_cols[1].metric("Labeled", label_status.get("labeled", 0))
+        metric_cols[2].metric("Unlabeled", label_status.get("unlabeled", 0))
+        metric_cols[3].metric(
+            "Coverage",
+            f"{label_status.get('label_coverage', 0.0) * 100:.1f}%",
+        )
+
+        pred = live.get("prediction") or {}
+        pct = live.get("volatility_change_pct") or {}
+        dist_rows = [
+            {"metric": "raw_prediction", **pred},
+            {"metric": "volatility_change_pct", **pct},
+        ]
+        st.dataframe(pd.DataFrame(dist_rows), use_container_width=True, hide_index=True)
+
+        recent = live.get("recent") or []
+        if recent:
+            recent_df = pd.DataFrame(recent)
+            st.markdown("#### Recent Forecast Rows")
+            st.dataframe(recent_df, use_container_width=True, hide_index=True)
+            chart_cols = [
+                c for c in ["raw_prediction", "volatility_change_pct"] if c in recent_df
+            ]
+            if chart_cols:
+                st.line_chart(recent_df[list(reversed(chart_cols))])
+
+    if drift:
+        st.markdown("#### Drift")
+        st.metric("Drift Status", drift.get("status", "unknown"))
+        warnings = drift.get("warnings") or []
+        if warnings:
+            st.warning(", ".join(warnings))
+        with st.expander("Full Drift Report"):
+            st.json(drift)
+
+    if performance:
+        st.markdown("#### Labeled Performance")
+        perf_cols = st.columns(4)
+        perf_cols[0].metric("Labeled Rows", performance.get("count", 0))
+        perf_cols[1].metric("MAE", metric_value(performance, "mae") or "n/a")
+        perf_cols[2].metric("RMSE", metric_value(performance, "rmse") or "n/a")
+        perf_cols[3].metric("Bias", metric_value(performance, "bias") or "n/a")
+
+
 def render_contract(client, selected_model):
     metadata = safe_api_call(
         "Load model metadata",
@@ -808,11 +887,12 @@ def main():
         if selected.get("model_hash"):
             st.caption(f"Hash: {selected['model_hash'][:12]}")
 
-    tab_predict, tab_live, tab_ops, tab_contract, tab_guide, tab_reports = st.tabs(
+    tab_predict, tab_live, tab_ops, tab_monitoring, tab_contract, tab_guide, tab_reports = st.tabs(
         [
             "Inference",
             "Live Candles",
             "Models & Ops",
+            "Monitoring",
             "Contract",
             "API Guide",
             "Reports",
@@ -848,6 +928,10 @@ def main():
         render_registry_panel(client, models)
         st.divider()
         render_model_operations(client, selected_model, models, health, deep_health)
+
+    with tab_monitoring:
+        st.subheader("Live Monitoring")
+        render_monitoring(client)
 
     with tab_contract:
         st.subheader("Model Contract")

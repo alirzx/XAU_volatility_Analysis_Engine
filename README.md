@@ -588,6 +588,16 @@ GET  /market/buffer/latest
 POST /forecast/live
 ```
 
+Prediction history and monitoring:
+
+```text
+GET  /monitoring/live
+GET  /monitoring/drift
+GET  /monitoring/performance
+GET  /monitoring/label-status
+POST /admin/labels/run
+```
+
 Runtime observability:
 
 ```text
@@ -672,6 +682,20 @@ configs/runtime/freshness.yaml
 No live forecast runs unless all required timeframes pass candle count,
 freshness, monotonic timestamp, completeness, and OHLCV quality checks.
 
+Successful live forecasts are persisted to:
+
+```text
+data/runtime/predictions.db
+```
+
+The database enables delayed labels, queryable forecast history, live
+performance metrics, prediction drift checks, and request-ID debugging. Input
+snapshots are written under:
+
+```text
+data/runtime/input_snapshots/
+```
+
 ---
 
 ## API Response Contract
@@ -736,6 +760,7 @@ Dashboard tabs:
 - `Inference`: stored sequence and feature-window JSON predictions.
 - `Live Candles`: provider-backed `/forecast/live`, buffer refresh/status, and manual `/predict/from-candles`.
 - `Models & Ops`: registry state, deep health, latency summary, model warmup/reload, model metrics.
+- `Monitoring`: SQLite prediction history, drift warnings, delayed-label job, live performance.
 - `Contract`: target, feature columns, sequence windows, version, hash.
 - `API Guide`: endpoint help rendered from `/help/endpoints`.
 - `Reports`: browse local plots and CSV report artifacts.

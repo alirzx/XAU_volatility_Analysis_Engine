@@ -203,6 +203,28 @@ Displays:
 - warmup/reload controls
 - guarded promotion/rollback controls
 
+### Monitoring
+
+Uses:
+
+```text
+GET  /monitoring/live
+GET  /monitoring/drift
+GET  /monitoring/performance
+GET  /monitoring/label-status
+POST /admin/labels/run
+```
+
+Displays:
+
+- SQLite prediction-store counts
+- label coverage
+- recent live forecast rows
+- raw and transformed prediction distributions
+- drift warnings
+- labeled MAE/RMSE/bias after labels mature
+- delayed-label job controls
+
 ### Contract
 
 Uses:
@@ -282,6 +304,11 @@ buffer_status(symbol, model_name)
 refresh_buffer(symbol, model_name, source)
 latest_buffer(symbol, model_name)
 live_forecast(symbol, model_name, source, refresh_buffer)
+monitoring_live(limit)
+monitoring_drift(limit)
+monitoring_performance(limit)
+label_status()
+run_label_job(limit, source)
 registry()
 registry_champion()
 promote_model(model_name, reason)

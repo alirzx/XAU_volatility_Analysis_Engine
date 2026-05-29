@@ -89,6 +89,24 @@ class VolatilityAPIClient:
             },
         )
 
+    def monitoring_live(self, limit: int = 500):
+        return self._get("/monitoring/live", params={"limit": limit})
+
+    def monitoring_drift(self, limit: int = 500):
+        return self._get("/monitoring/drift", params={"limit": limit})
+
+    def monitoring_performance(self, limit: int = 500):
+        return self._get("/monitoring/performance", params={"limit": limit})
+
+    def label_status(self):
+        return self._get("/monitoring/label-status")
+
+    def run_label_job(self, limit: int = 100, source: Optional[str] = None):
+        return self._post(
+            "/admin/labels/run",
+            {"limit": limit, "source": source},
+        )
+
     def promote_model(self, model_name: str, reason: str):
         return self._post(
             "/admin/registry/promote",
