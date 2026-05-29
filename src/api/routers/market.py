@@ -16,6 +16,15 @@ def provider_status(
 ):
     try:
         provider = build_market_data_provider(source)
+        if hasattr(provider, "status"):
+            status = provider.status(symbol=symbol, timeframe=timeframe)
+            return {
+                "status": "ready",
+                "source": source,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                **status,
+            }
         latest = provider.latest_candle(symbol=symbol, timeframe=timeframe)
         return {
             "status": "ready",
