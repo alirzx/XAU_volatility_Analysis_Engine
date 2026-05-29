@@ -12,6 +12,7 @@ from src.api.routers.health import router as health_router
 from src.api.routers.help import router as help_router
 from src.api.routers.market import router as market_router
 from src.api.routers.models import router as models_router
+from src.api.routers.monitoring import router as monitoring_router
 from src.api.routers.predictions import router as predictions_router
 from src.api.routers.registry import router as registry_router
 from src.model_registry.registry import get_production_registry
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(market_router)
     app.include_router(predictions_router)
     app.include_router(forecast_router)
+    app.include_router(monitoring_router)
     app.include_router(admin_router)
     install_openapi_security(app)
 

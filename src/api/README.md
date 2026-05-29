@@ -73,6 +73,7 @@ XAU_SEQUENCE_ROOT              # default: data/sequences
 XAU_FRESHNESS_CONFIG_PATH      # default: configs/runtime/freshness.yaml
 XAU_API_REQUEST_LOG_PATH       # default: logs/api_requests.jsonl
 XAU_PREDICTION_AUDIT_LOG_PATH  # default: logs/prediction_audit.jsonl
+XAU_PREDICTION_DB_PATH         # default: data/runtime/predictions.db
 XAU_API_KEY                    # enables X-API-Key auth when set
 XAU_RATE_LIMIT_PER_MINUTE      # default: 120
 XAU_RATE_LIMIT_WINDOW_SECONDS  # default: 60
@@ -153,6 +154,16 @@ GET  /market/buffer/status
 POST /market/buffer/refresh
 GET  /market/buffer/latest
 POST /forecast/live
+```
+
+Monitoring and delayed labels:
+
+```text
+GET  /monitoring/live
+GET  /monitoring/drift
+GET  /monitoring/performance
+GET  /monitoring/label-status
+POST /admin/labels/run
 ```
 
 `GET /help/endpoints` returns grouped endpoint descriptions, auth rules,
@@ -380,6 +391,46 @@ Response includes:
 - regime
 - per-timeframe candle counts and freshness state
 - `actual_target_available=false` for real live forecasts
+
+Every successful live forecast is also persisted to SQLite:
+
+```text
+data/runtime/predictions.db
+```
+
+The persisted row includes request ID, model version/hash, symbol, source,
+horizon, raw prediction, transformed values, regime, delayed label fields, and
+an input snapshot path under:
+
+```text
+data/runtime/input_snapshots/
+```
+
+---
+
+## Delayed Labels And Monitoring
+
+The target is only observable after the forecast horizon matures. For the
+current 4-hour horizon, live predictions are initially unlabeled. Later:
+
+```text
+POST /admin/labels/run
+```
+
+fetches historical candles, rebuilds the realized-volatility target, updates
+the SQLite row, and calculates error, absolute error, and squared error.
+
+Monitoring endpoints:
+
+```text
+GET /monitoring/live
+GET /monitoring/drift
+GET /monitoring/performance
+GET /monitoring/label-status
+```
+
+They expose live prediction distributions, regime frequency, label coverage,
+rolling labeled performance, and basic drift warnings.
 
 ---
 

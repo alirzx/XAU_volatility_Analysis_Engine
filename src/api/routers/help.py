@@ -217,6 +217,47 @@ ENDPOINT_GROUPS: List[Dict[str, Any]] = [
             ),
         ],
     },
+    {
+        "category": "Monitoring",
+        "description": "Queryable live prediction history, delayed labels, and drift/performance summaries.",
+        "endpoints": [
+            _endpoint(
+                "GET",
+                "/monitoring/live",
+                "Return recent live predictions and distribution summaries from SQLite.",
+                "Optional query parameter: limit.",
+                "Prediction counts, label status, prediction distributions, regime frequency, recent rows.",
+            ),
+            _endpoint(
+                "GET",
+                "/monitoring/drift",
+                "Return basic feature, prediction, and residual drift report.",
+                "Optional query parameter: limit.",
+                "Drift status, warnings, prediction distribution, residual metrics, feature reference status.",
+            ),
+            _endpoint(
+                "GET",
+                "/monitoring/performance",
+                "Return post-deployment performance for labeled predictions.",
+                "Optional query parameter: limit.",
+                "MAE, RMSE, bias, direction accuracy, recent labeled rows.",
+            ),
+            _endpoint(
+                "GET",
+                "/monitoring/label-status",
+                "Return label coverage for persisted forecasts.",
+                "No body.",
+                "Total, labeled, unlabeled, and coverage ratio.",
+            ),
+            _endpoint(
+                "POST",
+                "/admin/labels/run",
+                "Run delayed label rebuilding for matured predictions.",
+                '{"limit": 100, "source": "csv_replay"}',
+                "Job status, due rows, labeled rows, and row-level errors.",
+            ),
+        ],
+    },
 ]
 
 
