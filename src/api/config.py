@@ -20,6 +20,10 @@ class APISettings:
     )
     evaluation_root: Path = env_path("XAU_EVALUATION_ROOT", "artifacts/evaluation")
     sequence_root: Path = env_path("XAU_SEQUENCE_ROOT", "data/sequences")
+    freshness_config_path: Path = env_path(
+        "XAU_FRESHNESS_CONFIG_PATH",
+        "configs/runtime/freshness.yaml",
+    )
     api_request_log_path: Path = env_path(
         "XAU_API_REQUEST_LOG_PATH",
         "logs/api_requests.jsonl",

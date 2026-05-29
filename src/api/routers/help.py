@@ -175,6 +175,48 @@ ENDPOINT_GROUPS: List[Dict[str, Any]] = [
             ),
         ],
     },
+    {
+        "category": "Market Buffer",
+        "description": "Rolling live candle state and data-quality gates.",
+        "endpoints": [
+            _endpoint(
+                "GET",
+                "/market/buffer/status",
+                "Inspect buffered candle counts, latest timestamps, freshness, and quality state.",
+                "Optional query parameters: symbol, model_name.",
+                "Per-symbol/per-timeframe buffer status.",
+            ),
+            _endpoint(
+                "POST",
+                "/market/buffer/refresh",
+                "Fetch provider candles and update the rolling multi-timeframe buffer.",
+                '{"symbol": "XAUUSD", "model_name": "champion", "source": "mt5"}',
+                "Required candle counts and per-timeframe validation status.",
+            ),
+            _endpoint(
+                "GET",
+                "/market/buffer/latest",
+                "Return the latest model-ready raw candle windows from the buffer.",
+                "Query parameters: symbol, model_name.",
+                "Buffered raw candles per required timeframe, after freshness and quality validation.",
+                notes="Returns 422 when candles are stale, missing, invalid, or insufficient.",
+            ),
+        ],
+    },
+    {
+        "category": "Live Forecast",
+        "description": "Production flow that fetches or reads live candles, builds features, and predicts.",
+        "endpoints": [
+            _endpoint(
+                "POST",
+                "/forecast/live",
+                "Run live forecast without requiring the client to build features or candle windows.",
+                '{"symbol": "XAUUSD", "model_name": "champion", "source": "mt5"}',
+                "Forecast response with prediction transform, data status, target contract, model version/hash.",
+                notes="No live forecast runs unless all required timeframes pass quality and freshness checks.",
+            ),
+        ],
+    },
 ]
 
 

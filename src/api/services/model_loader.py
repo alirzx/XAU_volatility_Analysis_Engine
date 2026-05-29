@@ -277,4 +277,6 @@ class ForecastModelService:
 
 @lru_cache(maxsize=8)
 def get_model_service(model_name: Optional[str] = None) -> ForecastModelService:
-    return ForecastModelService(model_name or settings.default_model)
+    if model_name in (None, "", "champion"):
+        model_name = get_production_registry().champion_name()
+    return ForecastModelService(model_name)

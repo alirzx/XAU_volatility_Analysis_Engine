@@ -70,6 +70,7 @@ XAU_MODEL_REGISTRY_PATH        # default: artifacts/model_registry/registry.json
 XAU_ARTIFACT_ROOT              # default: artifacts/model_bundles
 XAU_EVALUATION_ROOT            # default: artifacts/evaluation
 XAU_SEQUENCE_ROOT              # default: data/sequences
+XAU_FRESHNESS_CONFIG_PATH      # default: configs/runtime/freshness.yaml
 XAU_API_REQUEST_LOG_PATH       # default: logs/api_requests.jsonl
 XAU_PREDICTION_AUDIT_LOG_PATH  # default: logs/prediction_audit.jsonl
 XAU_API_KEY                    # enables X-API-Key auth when set
@@ -143,6 +144,15 @@ POST /predict/batch
 POST /predict/sequence-index
 POST /predict/from-candles
 GET  /predict/from-candles/example
+```
+
+Market buffer and live forecast:
+
+```text
+GET  /market/buffer/status
+POST /market/buffer/refresh
+GET  /market/buffer/latest
+POST /forecast/live
 ```
 
 `GET /help/endpoints` returns grouped endpoint descriptions, auth rules,
@@ -291,6 +301,85 @@ Swagger placeholder timestamps such as `"string"` are invalid. Use ISO timestamp
 ```text
 2026-01-01T00:00:00Z
 ```
+
+---
+
+## Rolling Market Buffer
+
+Production live inference should use the provider-backed flow instead of asking
+clients to manually build candle windows.
+
+Freshness and retention policy:
+
+```text
+configs/runtime/freshness.yaml
+```
+
+Default policy:
+
+```text
+5m  : stale after 10 minutes, retain 240 candles
+15m : stale after 30 minutes, retain 160 candles
+1h  : stale after 120 minutes, retain 120 candles
+```
+
+Refresh the buffer:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/market/buffer/refresh `
+  -ContentType "application/json" `
+  -Body '{"symbol":"XAUUSD","model_name":"champion","source":"csv_replay"}'
+```
+
+Check status:
+
+```powershell
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/market/buffer/status?symbol=XAUUSD&model_name=champion"
+```
+
+The buffer rejects live inference when:
+
+- required timeframe is missing
+- there are not enough candles
+- latest candle is stale
+- latest candle is incomplete
+- timestamps are not monotonic
+- duplicate timestamps exist
+- OHLCV values are invalid
+
+---
+
+## Live Forecast
+
+`POST /forecast/live` is the production-oriented endpoint. The client provides
+symbol/model/source only; the API fetches provider candles, updates the rolling
+buffer, validates freshness/quality, builds live features, applies the model
+bundle scaler, predicts, transforms the output, and writes the audit event.
+
+Request:
+
+```json
+{
+  "symbol": "XAUUSD",
+  "model_name": "champion",
+  "source": "mt5",
+  "refresh_buffer": true
+}
+```
+
+Response includes:
+
+- request ID
+- resolved model name/status/version/hash
+- target and horizon contract
+- raw prediction
+- volatility ratio and percent change
+- regime
+- per-timeframe candle counts and freshness state
+- `actual_target_available=false` for real live forecasts
 
 ---
 

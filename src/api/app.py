@@ -7,8 +7,10 @@ from src.api.middleware.auth import ApiKeyAuthMiddleware
 from src.api.middleware.rate_limit import InMemoryRateLimitMiddleware
 from src.api.middleware.request_id import RequestIdMiddleware
 from src.api.routers.admin import router as admin_router
+from src.api.routers.forecast import router as forecast_router
 from src.api.routers.health import router as health_router
 from src.api.routers.help import router as help_router
+from src.api.routers.market import router as market_router
 from src.api.routers.models import router as models_router
 from src.api.routers.predictions import router as predictions_router
 from src.api.routers.registry import router as registry_router
@@ -84,7 +86,9 @@ def create_app() -> FastAPI:
     app.include_router(help_router)
     app.include_router(registry_router)
     app.include_router(models_router)
+    app.include_router(market_router)
     app.include_router(predictions_router)
+    app.include_router(forecast_router)
     app.include_router(admin_router)
     install_openapi_security(app)
 

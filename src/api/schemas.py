@@ -121,6 +121,25 @@ class SequenceIndexPredictionRequest(BaseModel):
     index: int = Field(ge=0)
 
 
+class BufferRefreshRequest(BaseModel):
+    symbol: str = Field(default="XAUUSD")
+    model_name: Optional[str] = Field(
+        default="champion",
+        description="Model bundle name or champion for the registry champion.",
+    )
+    source: Optional[str] = Field(
+        default=None,
+        description="Market-data provider name. Defaults to XAU_MARKET_DATA_PROVIDER.",
+    )
+
+
+class LiveForecastRequest(BufferRefreshRequest):
+    refresh_buffer: bool = Field(
+        default=True,
+        description="Fetch latest provider candles before forecasting.",
+    )
+
+
 class WarmupResponse(BaseModel):
     model_name: str
     status: str

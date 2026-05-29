@@ -16,5 +16,7 @@ def test_endpoint_help_documents_auth_and_core_routes():
     assert ("GET", "/help/endpoints") in documented
     assert ("GET", "/registry/champion") in documented
     assert ("POST", "/admin/registry/promote") in documented
+    assert ("POST", "/market/buffer/refresh") in documented
+    assert ("POST", "/forecast/live") in documented
     assert ("POST", "/predict/from-candles") in documented
     assert ("POST", "/predict/sequence-index") in documented
