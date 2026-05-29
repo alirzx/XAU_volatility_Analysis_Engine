@@ -1,6 +1,6 @@
 # XAUUSD Volatility Forecasting Platform
 
-Production-oriented research, training, evaluation, inference, monitoring, and live-market operations platform for forecasting future realized volatility of XAUUSD.
+a Production-oriented training, evaluation, inference, monitoring, and live-market operations platform for forecasting future realized volatility of XAUUSD.
 
 The project forecasts volatility expansion/contraction, not price direction. The production model predicts log-relative future realized volatility over the next 4 hours from causal multi-timeframe OHLCV feature windows.
 
