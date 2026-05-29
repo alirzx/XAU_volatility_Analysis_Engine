@@ -8,7 +8,8 @@ def test_production_registry_loads_champion_contract():
     document = registry.load()
 
     assert document.champion == "bidirectional_multibranch_lstm"
-    assert document.candidate == "multibranch_lstm"
+    assert document.candidate in document.models
+    assert document.models[document.candidate].status == "candidate"
     assert document.models[document.champion].status == "champion"
     assert document.models[document.champion].feature_count == 19
     assert document.models[document.champion].horizon_minutes == 240

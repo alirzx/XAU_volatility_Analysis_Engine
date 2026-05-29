@@ -1,0 +1,10 @@
+timeframes:
+  5m:
+    max_staleness_minutes: 10
+    retention_candles: 240
+  15m:
+    max_staleness_minutes: 30
+    retention_candles: 160
+  1h:
+    max_staleness_minutes: 120
+    retention_candles: 120
