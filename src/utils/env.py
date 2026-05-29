@@ -19,7 +19,14 @@ def load_dotenv(path: Path | str = DEFAULT_ENV_PATH, override: bool = False) -> 
 
             key, value = line.split("=", 1)
             key = key.strip()
-            value = value.strip().strip('"').strip("'")
+            value = value.strip()
+            if (
+                "#" in value
+                and not value.startswith('"')
+                and not value.startswith("'")
+            ):
+                value = value.split("#", 1)[0].strip()
+            value = value.strip('"').strip("'")
 
             if not key:
                 continue
