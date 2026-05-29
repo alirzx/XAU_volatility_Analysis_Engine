@@ -135,6 +135,16 @@ volatility_ratio      = exp(raw_output)
 volatility_change_pct = (exp(raw_output) - 1) * 100
 ```
 
+Regime labels are derived from the transformed percent change:
+
+```text
+expansion   : volatility_change_pct > threshold
+contraction : volatility_change_pct < -threshold
+neutral     : otherwise
+```
+
+The threshold is controlled by `XAU_VOLATILITY_REGIME_NEUTRAL_PCT`. The default is `0.0`, so any positive change is expansion and any negative change is contraction. Set `2.0` to classify changes between `-2%` and `+2%` as neutral.
+
 Example:
 
 ```text
@@ -424,6 +434,7 @@ Main variables:
 | `XAU_API_KEY` | optional API key auth | empty |
 | `XAU_RATE_LIMIT_PER_MINUTE` | API rate limit | `120` |
 | `XAU_RATE_LIMIT_WINDOW_SECONDS` | rate-limit window | `60` |
+| `XAU_VOLATILITY_REGIME_NEUTRAL_PCT` | neutral band for regime labels | `0.0` |
 | `XAU_WEBAPP_HOST` | Streamlit bind host | `0.0.0.0` |
 | `XAU_WEBAPP_PORT` | Streamlit port | `8501` |
 | `XAU_WEBAPP_API_BASE_URL` | API URL used by dashboard | `http://127.0.0.1:8000` |
@@ -449,6 +460,7 @@ XAU_API_KEY=
 XAU_WEBAPP_PORT=8501
 XAU_WEBAPP_API_BASE_URL=http://127.0.0.1:8000
 XAU_DEFAULT_MODEL=bidirectional_multibranch_lstm
+XAU_VOLATILITY_REGIME_NEUTRAL_PCT=0.0
 XAU_ARTIFACT_ROOT=artifacts/model_bundles
 XAU_SEQUENCE_ROOT=data/sequences
 XAU_LOG_DIR=logs
@@ -638,7 +650,9 @@ Prediction responses include raw and transformed values:
   "prediction_transformed": {
     "raw_log_relative": 0.5795,
     "volatility_ratio": 1.7854,
-    "volatility_change_pct": 78.54
+    "volatility_change_pct": 78.54,
+    "volatility_regime": "expansion",
+    "regime_neutral_threshold_pct": 0.0
   },
   "volatility_regime": "expansion",
   "target": {

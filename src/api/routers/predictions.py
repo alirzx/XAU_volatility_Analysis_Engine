@@ -228,7 +228,8 @@ def predict_from_sequence_index(payload: SequenceIndexPredictionRequest):
         actual_target = float(y[payload.index])
         response["actual_target"] = actual_target
         response["actual_target_transformed"] = transform_log_relative_value(
-            actual_target
+            actual_target,
+            neutral_threshold_pct=settings.volatility_regime_neutral_pct,
         )
         response["sequence_index"] = payload.index
         prediction_audit_logger.log_prediction(

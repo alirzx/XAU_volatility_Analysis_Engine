@@ -254,7 +254,10 @@ class ForecastModelService:
         )
 
     def _response(self, prediction: float, timestamp, input_shapes):
-        prediction_transformed = transform_log_relative_value(prediction)
+        prediction_transformed = transform_log_relative_value(
+            prediction,
+            neutral_threshold_pct=settings.volatility_regime_neutral_pct,
+        )
 
         return {
             "model_name": self.model_name,
@@ -263,7 +266,7 @@ class ForecastModelService:
             "model_hash": self.model_hash,
             "prediction": prediction,
             "prediction_transformed": prediction_transformed,
-            "volatility_regime": "expansion" if prediction > 0 else "contraction",
+            "volatility_regime": prediction_transformed["volatility_regime"],
             "timestamp": timestamp,
             "target": self.target_spec,
             "input_shapes": input_shapes,

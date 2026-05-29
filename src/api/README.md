@@ -74,6 +74,7 @@ XAU_PREDICTION_AUDIT_LOG_PATH  # default: logs/prediction_audit.jsonl
 XAU_API_KEY                    # enables X-API-Key auth when set
 XAU_RATE_LIMIT_PER_MINUTE      # default: 120
 XAU_RATE_LIMIT_WINDOW_SECONDS  # default: 60
+XAU_VOLATILITY_REGIME_NEUTRAL_PCT # default: 0.0
 ```
 
 When `XAU_API_KEY` is set, protected endpoints require:
@@ -266,7 +267,9 @@ Prediction response:
   "prediction_transformed": {
     "raw_log_relative": 0.5795,
     "volatility_ratio": 1.7854,
-    "volatility_change_pct": 78.54
+    "volatility_change_pct": 78.54,
+    "volatility_regime": "expansion",
+    "regime_neutral_threshold_pct": 0.0
   },
   "volatility_regime": "expansion",
   "timestamp": "2026-01-01T12:00:00+00:00",
@@ -296,6 +299,14 @@ Market-readable transforms:
 ```text
 volatility_ratio      = exp(prediction)
 volatility_change_pct = (exp(prediction) - 1) * 100
+```
+
+Regime classification:
+
+```text
+expansion   : volatility_change_pct > XAU_VOLATILITY_REGIME_NEUTRAL_PCT
+contraction : volatility_change_pct < -XAU_VOLATILITY_REGIME_NEUTRAL_PCT
+neutral     : inside the threshold band
 ```
 
 ---

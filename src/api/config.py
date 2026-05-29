@@ -27,6 +27,9 @@ class APISettings:
     api_key: str | None = env_optional("XAU_API_KEY")
     rate_limit_per_minute: int = env_int("XAU_RATE_LIMIT_PER_MINUTE", 120)
     rate_limit_window_seconds: int = env_int("XAU_RATE_LIMIT_WINDOW_SECONDS", 60)
+    volatility_regime_neutral_pct: float = float(
+        env_str("XAU_VOLATILITY_REGIME_NEUTRAL_PCT", "0.0")
+    )
 
 
 settings = APISettings()
