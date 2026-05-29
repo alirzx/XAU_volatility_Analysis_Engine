@@ -1,3 +1,6 @@
+import json
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from src.api.middleware.request_id import get_request_id
@@ -6,6 +9,7 @@ from src.api.services.audit_logger import prediction_audit_logger
 from src.api.services.live_features import latest_feature_window
 from src.api.services.model_loader import get_model_service
 from src.model_registry.registry import get_production_registry
+from src.storage.prediction_repository import get_prediction_repository
 from src.streaming.stream_state import get_live_stream_state
 
 
@@ -74,6 +78,7 @@ def run_live_forecast(
         "model_version": response.get("model_version"),
         "model_hash": response.get("model_hash"),
         "target": response["target"],
+        "timestamp": response.get("timestamp"),
         "prediction": {
             "raw": response["prediction"],
             "volatility_ratio": transformed.get("volatility_ratio"),
@@ -111,6 +116,12 @@ def run_live_forecast(
         },
         source="live_forecast",
     )
+    snapshot_path = _write_input_snapshot(payload, windows)
+    record = get_prediction_repository().create_from_forecast(
+        payload,
+        input_snapshot_path=str(snapshot_path),
+    )
+    payload["prediction_id"] = record.id
     return payload
 
 
@@ -128,3 +139,27 @@ def _model_status(model_name: str) -> str:
     document = get_production_registry().load()
     model = document.models.get(model_name)
     return model.status if model else "unregistered"
+
+
+def _write_input_snapshot(payload: dict, windows) -> Path:
+    created = datetime.now(timezone.utc)
+    request_id = payload.get("request_id") or "no_request_id"
+    path = (
+        Path("data/runtime/input_snapshots")
+        / created.strftime("%Y%m%d")
+        / f"{request_id}.json"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot = {
+        "created_at": created.isoformat(),
+        "symbol": payload.get("symbol"),
+        "model_name": payload.get("model_name"),
+        "source": payload.get("source"),
+        "data_status": payload.get("data_status"),
+        "windows": {
+            timeframe: [candle.model_dump(mode="json") for candle in candles]
+            for timeframe, candles in windows.items()
+        },
+    }
+    path.write_text(json.dumps(snapshot, indent=2, default=str), encoding="utf-8")
+    return path

@@ -32,6 +32,10 @@ class APISettings:
         "XAU_PREDICTION_AUDIT_LOG_PATH",
         "logs/prediction_audit.jsonl",
     )
+    prediction_db_path: Path = env_path(
+        "XAU_PREDICTION_DB_PATH",
+        "data/runtime/predictions.db",
+    )
     api_key: str | None = env_optional("XAU_API_KEY")
     rate_limit_per_minute: int = env_int("XAU_RATE_LIMIT_PER_MINUTE", 120)
     rate_limit_window_seconds: int = env_int("XAU_RATE_LIMIT_WINDOW_SECONDS", 60)
